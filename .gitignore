@@ -1,0 +1,6 @@
+.env
+__pycache__/
+.venv/
+.models/
+node_modules/
+tests/*.png

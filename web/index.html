@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#eff8f6">
+  <title>Bobo · 你的陪伴机器人</title>
+  <link rel="icon" href="/bobo.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.4 7.1M3 5v6h5.5M12 7v5l3 2"/></symbol>
+    <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3ZM16 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3ZM16 10l5 5m0-5-5 5"/></symbol>
+    <symbol id="gear" viewBox="0 0 24 24"><path d="M9.6 4.4 10.3 2h3.4l.7 2.4 2.8 1.5 2.4-.5 1.8 3-1.8 1.9v3.4l1.8 1.9-1.8 3-2.4-.5-2.8 1.5-.7 2.4h-3.4l-.7-2.4-2.8-1.5-2.4.5-1.8-3 1.8-1.9v-3.4L2.6 8.4l1.8-3 2.4.5z"/><circle cx="12" cy="12" r="3.6"/></symbol>
+    <symbol id="camera" viewBox="0 0 24 24"><rect x="2" y="5.5" width="13.5" height="13" rx="3"/><path d="m15.5 10 5.1-3.1q1.4-.7 1.4.9v8.4q0 1.6-1.4.9L15.5 14"/></symbol>
+    <symbol id="wave" viewBox="0 0 24 24"><path stroke-width="2.5" d="M2.5 10v4M7.25 6v12M12 2.5v19M16.75 7.5v9M21.5 10v4"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></symbol>
+  </svg>
+  <main id="stage" data-state="idle" data-face="smile">
+    <header>
+      <div class="identity">
+        <svg class="logo" viewBox="0 0 128 57" role="img" aria-label="Bobo">
+          <g fill="none" stroke="currentColor" stroke-width="8.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 32V16h11c14 0 14 16 0 16H7v17h12c15 0 15-17 0-17z"/>
+            <ellipse cx="49" cy="38" rx="11" ry="11.5"/>
+            <path d="M71 15v23"/><ellipse cx="82" cy="38" rx="11" ry="11.5"/>
+            <ellipse cx="112" cy="38" rx="11" ry="11.5"/>
+          </g>
+          <path fill="#168c5c" d="M111 19Q91 20 93 6q17-1 18 13"/>
+          <path fill="#55ae35" d="M112 19Q112 1 126 1q3 16-14 18"/>
+        </svg>
+        <span id="status" role="status">在线</span>
+      </div>
+      <nav aria-label="陪伴设置">
+        <button class="glass" id="records" aria-label="对话记录"><svg><use href="#history"/></svg><span>对话记录</span></button>
+        <button class="glass circle" id="volume" title="关闭朗读" aria-label="关闭朗读"><svg><use href="#sound"/></svg></button>
+        <button class="glass circle" id="options" title="设置" aria-label="设置"><svg><use href="#gear"/></svg></button>
+      </nav>
+    </header>
+
+    <section class="companion" aria-label="Bobo">
+      <div class="bubble">
+        <div id="sentence" aria-live="polite">嗨，我是 Bobo！今天过得怎么样呀？</div>
+        <button id="stopVoice" hidden title="停止朗读" aria-label="停止朗读"><svg><use href="#stop"/></svg></button>
+      </div>
+      <div class="character">
+        <button id="robot" aria-label="和 Bobo 打招呼">
+          <img src="/bobo.png" alt="" draggable="false">
+          <svg class="face" viewBox="0 0 1248 1254" aria-hidden="true">
+            <defs>
+              <linearGradient id="light" x2="0" y2="1">
+                <stop stop-color="#e4ffff"/><stop offset=".4" stop-color="#97fff9"/><stop offset="1" stop-color="#5aeedc"/>
+              </linearGradient>
+              <radialGradient id="pink"><stop stop-color="#ff9d9e"/><stop offset=".72" stop-color="#ff8497"/><stop offset="1" stop-color="#ff8497" stop-opacity="0"/></radialGradient>
+            </defs>
+            <g class="look">
+              <g class="cheeks" fill="url(#pink)"><ellipse cx="383" cy="645" rx="64" ry="30"/><ellipse cx="858" cy="645" rx="64" ry="30"/></g>
+              <g class="glow">
+                <g class="eyes" fill="url(#light)"><rect x="418" y="467" width="90" height="151" rx="45"/><rect x="733" y="467" width="90" height="151" rx="45"/></g>
+                <g fill="none" stroke="#91fff1" stroke-linecap="round">
+                  <path class="laugh" stroke-width="38" d="M396 565q60-118 122 0m204 0q60-118 122 0"/>
+                  <path class="rest" stroke-width="30" d="M400 550q60 54 120 0m204 0q60 54 120 0"/>
+                  <path class="smile" stroke-width="26" d="M548 632q72 92 144 0"/>
+                </g>
+                <ellipse class="mouth" cx="620" cy="660" rx="53" ry="41" fill="#80f7e6"/>
+              </g>
+            </g>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <section class="controls" aria-label="对话">
+      <div id="shortcuts">
+        <button class="glass" data-text="想和你聊聊今天。">
+          <svg viewBox="0 0 24 24" stroke="#eb9512" fill="#ffce48"><circle cx="12" cy="12" r="5.6"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg>聊聊今天
+        </button>
+        <button class="glass" data-text="给我一点鼓励吧！">
+          <svg viewBox="0 0 24 24" stroke="#f07280" fill="#ff8e97"><path d="M12 21C-8 9 6-2 12 6.7 18-2 32 9 12 21z"/><path stroke="#fff" d="m6.5 8-.7 1.3"/></svg>给我打气
+        </button>
+        <button class="glass" data-text="我想放松一下，陪我慢慢呼吸吧。">
+          <svg viewBox="0 0 24 24" stroke="#378ed1"><path d="M3 8h10a3 3 0 1 0-3-3M1 12h18a3 3 0 1 0-2.6-4.5M5 16h9a3 3 0 1 1-3 3"/></svg>陪我放松
+        </button>
+      </div>
+      <div id="transcript" hidden></div>
+      <form id="composer">
+        <button id="cameraBtn" type="button" aria-label="开启摄像头" title="开启摄像头" aria-pressed="false"><svg><use href="#camera"/></svg></button>
+        <input id="input" type="text" aria-label="和 Bobo 说点什么" placeholder="和 Bobo 说点什么…" maxlength="1000" autocomplete="off">
+        <button id="mic" type="button" class="primary"><svg><use href="#wave"/></svg><span>开始语音</span></button>
+        <button id="submit" type="submit" class="primary" aria-label="发送" hidden><svg><use href="#send"/></svg>发送</button>
+      </form>
+    </section>
+
+    <aside id="preview" hidden>
+      <video id="video" autoplay muted playsinline></video>
+      <span id="cameraStatus">本机感知中</span>
+      <button id="closeCam" aria-label="关闭摄像头"><svg><use href="#close"/></svg></button>
+    </aside>
+    <div id="notice" role="status" hidden></div>
+  </main>
+
+  <dialog id="panel">
+    <div class="panelTitle">
+      <h2 id="panelName"></h2>
+      <button id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button>
+    </div>
+    <section id="preferences">
+      <label>陪伴风格
+        <select id="persona">
+          <option value="warm">温暖细心</option>
+          <option value="playful">俏皮好奇</option>
+          <option value="quiet">安静内敛</option>
+        </select>
+      </label>
+      <label>自动朗读回复<input type="checkbox" id="readAloud" role="switch"></label>
+      <div class="voiceRow">
+        <label for="voice">声音</label>
+        <select id="voice">
+          <option value="Vivian">Vivian · 明亮</option>
+          <option value="Serena">Serena · 柔和</option>
+          <option value="Ryan">Ryan · 男声</option>
+          <option value="system">系统朗读</option>
+        </select>
+        <button id="previewVoice">试听</button>
+      </div>
+      <p id="voiceHint" role="status"></p>
+      <label for="rate">朗读语速<output id="rateValue"></output></label>
+      <input type="range" id="rate" min="0.8" max="1.2" step="0.1" value="1.1">
+      <label>主动关心<input type="checkbox" id="proactive" role="switch"></label>
+      <p>聊完约一分钟后，Bobo 可能主动问候一次。说“想安静一下”可取消这次问候。</p>
+      <label>主动关心时也朗读<input type="checkbox" id="promptSound" role="switch"></label>
+      <label>让 DeepSeek 决定是否问候<input type="checkbox" id="smartPrompt" role="switch"></label>
+      <p>开启后，每次符合问候条件时会额外请求一次模型，可能产生费用。关闭时使用本地话术。</p>
+      <details id="moods">
+        <summary>查看情绪变化</summary>
+        <p id="userVA"></p>
+        <p id="boboVA"></p>
+        <p>效价从消极到积极，唤醒度从平静到激动。范围为 −1 到 1，仅供参考。</p>
+        <label>随本地记忆保存情绪<input type="checkbox" id="saveMood" role="switch"></label>
+      </details>
+      <label>在这台设备上保留记忆<input type="checkbox" id="remember" role="switch"></label>
+      <p>保留最近 100 轮对话和 20 条偏好。关闭后清除已保存的内容，仅在当前页面记住新对话。</p>
+      <div class="privacy">
+        <strong>关于你的数据</strong>
+        <p>麦克风和摄像头按需开启。声音和画面只在本机处理，不保存录音或照片。摄像头开启且页面可见时约每 2 秒取一帧，问画面时会重新取一帧。</p>
+        <p>可以问“镜头里有几个人”或“我伸了几根手指”。请把手掌正对镜头，保持到出现识别结果。人数、手势及物品识别都可能出错。</p>
+        <p>发送给 DeepSeek 的信息包括文字、最近 8 轮对话、最多 3 条相关旧对话、偏好、陪伴风格、反馈、情绪、语气分数及本机识别出的画面文字描述。</p>
+      </div>
+    </section>
+    <section id="journal" hidden>
+      <div id="notes"></div>
+      <div id="messages"></div>
+    </section>
+    <button id="erase" hidden><svg><use href="#trash"/></svg>清空对话和记忆</button>
+  </dialog>
+  <dialog id="confirmClear">
+    <h2>清空对话和记忆？</h2>
+    <p>本机保存的对话和偏好将被删除，无法恢复。</p>
+    <div><button id="cancel">取消</button><button id="clear">确认清空</button></div>
+  </dialog>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

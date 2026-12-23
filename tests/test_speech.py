@@ -1,0 +1,64 @@
+import unittest
+
+import numpy as np
+
+from speech import MODEL_CACHE, Segmenter, Speech
+
+
+class SegmenterTest(unittest.TestCase):
+    def setUp(self):
+        self.segmenter = Segmenter()
+        self.segmenter._is_speech = lambda frame: frame[0] > 0
+        self.silence = np.zeros(512, dtype=np.float32)
+        self.voice = np.ones(512, dtype=np.float32)
+
+    def feed(self, frame, count):
+        return [self.segmenter.feed(frame) for _ in range(count)]
+
+    def test_start_once_and_stop_after_38_silent_frames(self):
+        self.feed(self.silence, 20)
+        self.assertEqual(self.feed(self.voice, 10), [None] * 7 + ["start", None, None])
+        self.assertEqual(self.feed(self.silence, 37), [None] * 37)
+        audio = self.segmenter.feed(self.silence)
+        expected = np.concatenate([self.silence] * 9 + [self.voice] * 10 + [self.silence] * 38)
+        np.testing.assert_array_equal(audio, expected)
+
+    def test_short_noise_and_reset_do_not_trigger_interruption(self):
+        self.assertEqual(self.feed(self.voice, 7) + self.feed(self.silence, 38), [None] * 45)
+        self.assertEqual(self.feed(self.voice, 7), [None] * 7)
+        self.segmenter.reset()
+        self.assertEqual(self.feed(self.voice, 8), [None] * 7 + ["start"])
+
+    def test_long_speech_is_split_at_30_seconds(self):
+        audio = self.feed(self.voice, 938)[-1]
+        self.assertEqual(audio.shape, (938 * 512,))
+        self.assertEqual(self.feed(self.voice, 8), [None] * 7 + ["start"])
+
+
+class LocalSpeechTest(unittest.TestCase):
+    def test_chinese_sample(self):
+        sample = MODEL_CACHE / "iic--SenseVoiceSmall/snapshots/master/example/zh.mp3"
+        if not sample.is_file():
+            self.skipTest("本机没有 SenseVoice 中文样音")
+
+        import soundfile as sf
+        from scipy.signal import resample_poly
+
+        audio, rate = sf.read(sample, dtype="float32")
+        audio = resample_poly(audio, 16000, rate)
+        audio = np.pad(audio, (0, 42 * 512 - len(audio) % 512))
+        segmenter = Segmenter()
+        events = [segmenter.feed(frame) for frame in audio.reshape(-1, 512)]
+        events = [event for event in events if event is not None]
+        self.assertEqual(len(events), 2)
+        self.assertEqual(events[0], "start")
+        speech = Speech()
+        self.addCleanup(speech.close)
+        text, scores = speech.recognize(events[1])
+        self.assertIn("开放时间", text)
+        self.assertIn("中立/neutral", scores)
+        self.assertTrue(all(isinstance(value, float) for value in scores.values()))
+
+
+if __name__ == "__main__":
+    unittest.main()

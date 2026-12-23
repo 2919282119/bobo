@@ -1,0 +1,233 @@
+import asyncio
+import base64
+import logging
+import os
+import sys
+import webbrowser
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
+
+import numpy as np
+from aiohttp import WSMsgType, web
+
+from companion import ROOT, VISUAL_PREFIX, create_client, proactive, respond
+from speech import Segmenter, Speech
+from streaming import VoiceEngine, speech_request
+from vision import Vision
+from voice import synthesize
+
+
+PORT = 8765
+URL = f"http://127.0.0.1:{PORT}"
+CLIENT = web.AppKey("client")
+ENGINE = web.AppKey("engine", VoiceEngine)
+VISION = web.AppKey("vision", Vision)
+VISION_POOL = web.AppKey("vision_pool", ThreadPoolExecutor)
+SPEECH = web.AppKey("speech", asyncio.Future)
+SPEECH_POOL = web.AppKey("speech_pool", ThreadPoolExecutor)
+
+
+@web.middleware
+async def local_only(request, handler):
+    if request.host not in (f"127.0.0.1:{PORT}", f"localhost:{PORT}"):
+        raise web.HTTPForbidden()
+    origin = request.headers.get("Origin")
+    if origin and origin != f"http://{request.host}":
+        raise web.HTTPForbidden()
+    return await handler(request)
+
+
+async def home(request):
+    return web.FileResponse(ROOT / "web/index.html")
+
+
+async def chat(request):
+    try:
+        handler = proactive if request.path == "/api/proactive" else respond
+        result = await handler(request.app[CLIENT], await request.json())
+    except (ValueError, KeyError, TypeError):
+        raise web.HTTPBadRequest()
+    return web.json_response(result)
+
+
+async def stream_voice(request):
+    try:
+        params = speech_request(await request.json())
+    except (ValueError, KeyError, TypeError):
+        raise web.HTTPBadRequest()
+    response = web.StreamResponse(headers={
+        "Content-Type": "application/octet-stream", "Cache-Control": "no-store"
+    })
+
+    async def send(pcm):
+        if request.transport is None or request.transport.is_closing():
+            raise ConnectionResetError()
+        if not response.prepared:
+            await response.prepare(request)
+        await response.write(pcm)
+
+    try:
+        await request.app[ENGINE].generate(params, send)
+    except (OSError, RuntimeError, asyncio.IncompleteReadError):
+        logging.exception("本机情感语音不可用")
+        if response.prepared and request.transport:
+            request.transport.close()
+    if not response.prepared:
+        raise web.HTTPServiceUnavailable()
+    return response
+
+
+async def voice(request):
+    data = await request.json()
+    text = data.get("text")
+    if not isinstance(text, str) or not 0 < len(text) <= 1000:
+        raise web.HTTPBadRequest()
+    wav = await asyncio.to_thread(synthesize, text, data.get("rate", 1.0))
+    return web.Response(body=wav, content_type="audio/wav")
+
+
+async def look(request):
+    vision = request.app[VISION]
+    inspect_frame = request.path == "/api/see"
+    if inspect_frame:
+        try:
+            # 高清 JPEG 加上 base64 后可能超过普通后台取帧的 512 KiB 上限。
+            data = await request.clone(client_max_size=2 * 1024 * 1024).json()
+            question = data["question"].strip()
+            jpeg = base64.b64decode(data["image"], validate=True)
+            if not jpeg or not question or len(question) > 4096:
+                raise ValueError
+        except (TypeError, KeyError, ValueError, AttributeError):
+            raise web.HTTPBadRequest()
+        work = (vision.inspect, jpeg, question)
+    elif request.method == "DELETE":
+        work = (vision.close,)
+        jpeg = b""
+    else:
+        jpeg = await request.read()
+        work = (vision.describe, jpeg) if jpeg else (vision.load,)
+    try:
+        cue = await asyncio.get_running_loop().run_in_executor(
+            request.app[VISION_POOL], *work
+        )
+    except Exception:
+        logging.exception("视觉模型不可用")
+        raise web.HTTPServiceUnavailable()
+    if inspect_frame:
+        cue = VISUAL_PREFIX + (cue or "无法确认，画面没有识别清楚。")
+    return web.json_response({"visual": cue if jpeg else ""}, headers={"Cache-Control": "no-store"})
+
+
+async def listen(request):
+    ws = web.WebSocketResponse(max_msg_size=4096)
+    await ws.prepare(request)
+
+    async def send(event):
+        # 页面关闭时，最后几帧静音或转写可能还在处理中。
+        with suppress(ConnectionResetError):
+            await ws.send_json(event)
+
+    app = request.app
+    try:
+        speech = await asyncio.shield(app[SPEECH])
+        vad = await asyncio.to_thread(Segmenter)
+    except Exception:
+        logging.exception("语音模型不可用")
+        await send({"type": "unavailable"})
+        return ws
+
+    queue = asyncio.Queue()
+
+    async def transcribe():
+        while True:
+            audio = await queue.get()
+            try:
+                text, scores = await asyncio.get_running_loop().run_in_executor(
+                    app[SPEECH_POOL], speech.recognize, audio
+                )
+                await send({"type": "text", "text": text, "scores": scores})
+            except Exception:
+                logging.exception("转写失败")
+                await send({"type": "error"})
+            finally:
+                queue.task_done()
+
+    async def feed(frame):
+        event = await asyncio.to_thread(vad.feed, frame)
+        if isinstance(event, str):
+            await send({"type": "start"})
+        elif event is not None:
+            await send({"type": "end"})
+            queue.put_nowait(event)
+
+    worker = asyncio.create_task(transcribe())
+    try:
+        await send({"type": "ready"})
+        async for msg in ws:
+            if msg.type == WSMsgType.BINARY and len(msg.data) == 2048:
+                await feed(np.frombuffer(msg.data, dtype="<f4").copy())
+            elif msg.type == WSMsgType.TEXT and msg.data == "finish":
+                for _ in range(38):
+                    await feed(np.zeros(512, dtype=np.float32))
+                await queue.join()
+                break
+    finally:
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+    return ws
+
+
+async def models(app):
+    app[CLIENT] = create_client()
+    app[VISION] = Vision()
+    with ThreadPoolExecutor(1) as speech_pool, ThreadPoolExecutor(1) as vision_pool:
+        app[SPEECH_POOL] = speech_pool
+        app[VISION_POOL] = vision_pool
+        app[SPEECH] = asyncio.get_running_loop().run_in_executor(speech_pool, Speech)
+        yield
+        await app[ENGINE].close()
+        if app[CLIENT]:
+            await app[CLIENT].close()
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(vision_pool, app[VISION].close)
+        speech, = await asyncio.gather(app[SPEECH], return_exceptions=True)
+        if not isinstance(speech, BaseException):
+            speech.close()
+
+
+def create_app(preload=False):
+    app = web.Application(middlewares=[local_only], client_max_size=512 * 1024)
+    app[ENGINE] = VoiceEngine()
+    app.cleanup_ctx.append(models)
+    if preload:
+        app.on_startup.append(preload_voice)
+    app.router.add_post("/api/chat", chat)
+    app.router.add_post("/api/proactive", chat)
+    app.router.add_post("/api/stream", stream_voice)
+    app.router.add_post("/api/voice", voice)
+    app.router.add_post("/api/look", look)
+    app.router.add_post("/api/see", look)
+    app.router.add_delete("/api/look", look)
+    app.router.add_get("/api/listen", listen)
+    app.router.add_get("/", home)
+    app.router.add_static("/", ROOT / "web")
+    return app
+
+
+async def preload_voice(app):
+    try:
+        await app[ENGINE].start()
+    except OSError:
+        logging.warning("情感语音未安装，使用系统朗读")
+
+
+def ready(message):
+    print(message, flush=True)
+    if "--open" in sys.argv:
+        webbrowser.open(URL)
+
+
+if __name__ == "__main__":
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    logging.basicConfig(level=logging.WARNING)
+    web.run_app(create_app(preload=True), host="127.0.0.1", port=PORT, print=ready, access_log=None)

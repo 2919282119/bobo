@@ -1,0 +1,485 @@
+import { Turns } from './turns.mjs'
+import { Agent, currentMood } from './agent.mjs'
+import { recall, remember } from './memory.mjs'
+import { camera, isVisualQuestion } from './camera.js'
+import { post, microphone, enableAudio, speak, silence } from './devices.js'
+
+const $ = id => document.getElementById(id)
+const stage = $('stage')
+const input = $('input')
+const welcome = $('sentence').textContent
+const settings = { sound: true, voice: 'Vivian', persona: 'warm', remember: true,
+  proactive: true, smartPrompt: false, promptSound: false, saveMood: false,
+  ...JSON.parse(localStorage.getItem('bobo.settings')) }
+// 旧版启动时自动保存了「自然」。用户之后手动选回这一档时保留选择。
+if (settings.rate == null || (settings.rate === 1 && !settings.rateChosen)) settings.rate = 1.1
+const journal = (settings.remember && JSON.parse(localStorage.getItem('bobo.journal'))) || { messages: [], notes: [] }
+const agent = new Agent(settings.remember && settings.saveMood && journal.mood, settings.remember && journal.feedback)
+let stopMic, cam, toastTimer, queuedClear, promptRequest, gestureTimer
+let active = false, recording = false, offline = false
+let voiceState = '', voiceKind = ''
+const voiceParts = []
+
+function toast(text) {
+  clearTimeout(toastTimer)
+  $('notice').textContent = text
+  $('notice').hidden = false
+  toastTimer = setTimeout(() => $('notice').hidden = true, 3600)
+}
+
+function label(button, text) {
+  button.title = text
+  button.setAttribute('aria-label', text)
+}
+
+function bubble(text, face = 'smile') {
+  clearTimeout(gestureTimer)
+  gestureTimer = null
+  stage.dataset.face = face
+  $('sentence').textContent = text
+  $('sentence').classList.toggle('long', text.length > 28)
+  $('sentence').scrollTop = 0
+}
+
+function update() {
+  const typing = !!input.value.trim()
+  const pending = turns.pending
+  const waiting = pending.length > 0
+  const thinking = waiting && !voiceParts.length
+  const speaking = voiceState === 'playing'
+  stage.dataset.state = recording ? 'listen' : thinking ? 'think' : speaking ? 'talk' : 'idle'
+  $('status').textContent = recording ? '倾听中' : thinking ? '思考中' : speaking ? '说话中' : voiceState ? '合成中' :
+    active ? '聆听中' : stopMic ? '连接中' : offline ? '本地模式' : '在线'
+  $('status').classList.toggle('offline', offline)
+  $('submit').hidden = !typing
+  $('mic').hidden = typing && !stopMic
+  $('mic').classList.toggle('active', !!stopMic)
+  $('mic').classList.toggle('compact', typing)
+  $('mic').querySelector('use').setAttribute('href', stopMic ? '#stop' : '#wave')
+  const action = active ? '结束语音' : stopMic ? '取消连接' : '开始语音'
+  $('mic').querySelector('span').textContent = action
+  label($('mic'), action)
+  $('stopVoice').hidden = !voiceState
+  $('previewVoice').disabled = waiting
+  $('previewVoice').textContent = voiceKind !== 'preview' ? '试听' : speaking ? '停止试听' : '合成中 · 停止'
+  $('shortcuts').hidden = !!stopMic || waiting
+  $('transcript').hidden = !$('shortcuts').hidden
+  $('transcript').textContent = recording ? '正在听你说…' : voiceParts.length ? '正在转写…' :
+    waiting ? pending.map(p => p.text).join(' ') :
+    active ? '语音已开启，说话就能打断我' : '正在连接本机语音模型…'
+}
+
+function voiceEnded(error) {
+  if (voiceKind === 'reply') agent.dispatch('activity')
+  if (error && voiceKind === 'preview') $('voiceHint').textContent = error
+  else if (error) toast(error)
+  voiceState = voiceKind = ''
+  update()
+}
+
+function hush() {
+  silence()
+  voiceEnded()
+}
+
+function say({ text, face, speech }, kind = 'reply') {
+  if (kind !== 'preview') bubble(text, face)
+  if (kind !== 'preview' && (!settings.sound || (kind === 'prompt' && !settings.promptSound))) return update()
+  voiceKind = kind
+  voiceState = 'preparing'
+  update()
+  speak(text, settings.rate, () => {
+    voiceState = 'playing'
+    update()
+  }, voiceEnded, { speaker: settings.voice, emotion: speech?.emotion || face, instruction: speech?.instruction || '' })
+}
+
+async function context(query, signal, proactive = false) {
+  const question = proactive ? '' : query
+  const visual = cam ? await cam.observe(signal, question) :
+    isVisualQuestion(question) ? '本次看图：无法确认，摄像头未开启，请先打开摄像头。' : ''
+  return {
+    visual, persona: settings.persona, mood: currentMood(agent.mood), feedback: agent.feedback,
+    history: journal.messages.slice(-8).map(({ user, reply }) => ({ user, reply })),
+    notes: journal.notes, episodes: recall(journal.messages, query)
+  }
+}
+
+async function ask(parts, signal) {
+  bubble('让我想一想…')
+  update()
+  const info = await context(parts.map(p => p.text).join('\n'), signal)
+  const response = await post('chat', { parts, ...info }, signal)
+  return response.json()
+}
+
+function saveJournal() {
+  journal.feedback = agent.feedback
+  if (settings.saveMood && settings.remember) journal.mood = agent.mood
+  else delete journal.mood
+  if (settings.remember) localStorage.setItem('bobo.journal', JSON.stringify(journal))
+}
+
+function answer(parts, result) {
+  const user = parts.map(p => p.text).join('\n')
+  const action = agent.dispatch('answer', { text: user, result, enabled: settings.proactive })
+  offline = !!result.local
+  if (offline) toast('DeepSeek 暂时不可用，已切换到本地简短回复')
+  journal.messages.push({ user, reply: result.response, time: Date.now(), local: offline })
+  if (journal.messages.length > 100) journal.messages.shift()
+  journal.notes = remember(journal.notes, result.memory)
+  saveJournal()
+  if ($('panel').open && !$('journal').hidden) showJournal()
+  say(action)
+}
+
+const turns = new Turns(ask, answer, () => {
+  offline = true
+  input.value = turns.pending.map(p => p.text).join(' ')
+  turns.clear()
+  bubble('和本机服务断开了，重新连接后可以再发一次。', 'gentle')
+  update()
+})
+
+function deferPrompt(event = 'activity') {
+  promptRequest?.abort()
+  agent.dispatch(event)
+  if (voiceKind === 'prompt' || event === 'interrupt') hush()
+}
+
+function send(text) {
+  if (!text.trim()) return
+  deferPrompt('interrupt')
+  enableAudio()
+  const part = turns.start()
+  turns.finish(part, text)
+  update()
+}
+
+$('composer').onsubmit = event => {
+  event.preventDefault()
+  send(input.value)
+  input.value = ''
+  update()
+}
+input.oninput = () => {
+  deferPrompt()
+  update()
+}
+$('shortcuts').onclick = event => {
+  const button = event.target.closest('button')
+  if (button) send(button.dataset.text)
+}
+$('stopVoice').onclick = () => deferPrompt('interrupt')
+$('robot').onclick = () => {
+  if (turns.pending.length) return
+  const wasSpeaking = !!voiceState
+  deferPrompt('interrupt')
+  if (wasSpeaking) return
+  enableAudio()
+  say({ text: '我在呀，给你一个大大的拥抱！', face: 'joy' })
+}
+
+function onSpeech(event) {
+  if (event.type === 'ready') {
+    active = true
+    if (!turns.pending.length && !voiceState) bubble('我在听，慢慢说。')
+  } else if (event.type === 'start') {
+    deferPrompt('interrupt')
+    recording = true
+    voiceParts.push(turns.start())
+    bubble('嗯，我在听。', 'gentle')
+  } else if (event.type === 'end') {
+    recording = false
+    bubble('听到了…')
+  } else {
+    const part = voiceParts.shift()
+    const text = event.text || ''
+    if (!text && !recording) bubble('刚才没听清，可以再说一遍吗？')
+    turns.finish(part, text, event.scores)
+  }
+  update()
+}
+
+$('mic').onclick = () => {
+  deferPrompt()
+  if (stopMic) {
+    $('mic').disabled = true
+    stopMic()
+    return
+  }
+  enableAudio()
+  const stop = microphone(event => {
+    if (stopMic === stop) onSpeech(event)
+  }, error => {
+    if (stopMic !== stop) return
+    active = recording = false
+    stopMic = null
+    $('mic').disabled = false
+    for (const part of voiceParts.splice(0)) turns.finish(part, '')
+    if (error) toast(error)
+    if (!turns.pending.length && !voiceState && $('sentence').textContent === '我在听，慢慢说。') bubble(welcome)
+    update()
+  })
+  stopMic = stop
+  update()
+}
+
+function closeCamera(error) {
+  promptRequest?.abort()
+  cam?.stop()
+  cam = null
+  $('preview').hidden = true
+  $('cameraBtn').setAttribute('aria-pressed', 'false')
+  label($('cameraBtn'), '开启摄像头')
+  if (error) toast(error)
+}
+
+function busy() {
+  return document.hidden || $('panel').open || input.value || turns.pending.length ||
+    recording || voiceState || (stopMic && !active)
+}
+
+function onGesture(visual) {
+  const action = agent.dispatch('gesture', { visual, busy: busy() })
+  if (!action || gestureTimer) return
+  const previous = stage.dataset.face
+  stage.dataset.face = action.face
+  gestureTimer = setTimeout(() => {
+    stage.dataset.face = previous
+    gestureTimer = null
+  }, 1800)
+}
+
+$('cameraBtn').onclick = () => {
+  deferPrompt()
+  if (cam) return closeCamera()
+  label($('cameraBtn'), '关闭摄像头')
+  $('cameraBtn').setAttribute('aria-pressed', 'true')
+  $('preview').hidden = false
+  $('cameraStatus').textContent = '等待摄像头授权'
+  cam = camera($('video'), status => $('cameraStatus').textContent = status, closeCamera, onGesture)
+}
+$('closeCam').onclick = () => closeCamera()
+window.addEventListener('pagehide', () => {
+  deferPrompt('interrupt')
+  turns.clear()
+  voiceParts.length = 0
+  stopMic?.(false)
+  stopMic = null
+  active = recording = false
+  closeCamera()
+})
+
+function voiceHint() {
+  $('voiceHint').textContent = settings.voice === 'system'
+    ? '使用 Windows 中文朗读，不支持情感指令。'
+    : '情感语音在本机合成，首次加载需要一点时间。'
+}
+
+function preferences(save = true) {
+  for (const key of ['proactive', 'smartPrompt', 'promptSound', 'saveMood']) $(key).checked = settings[key]
+  $('voice').value = settings.voice
+  voiceHint()
+  $('persona').value = settings.persona
+  $('smartPrompt').disabled = !settings.proactive
+  $('promptSound').disabled = !settings.proactive || !settings.sound
+  $('saveMood').disabled = !settings.remember
+  $('readAloud').checked = settings.sound
+  $('remember').checked = settings.remember
+  $('rate').value = settings.rate
+  $('rateValue').value = ['慢', '稍慢', '自然', '稍快', '快'][Math.round(settings.rate * 10) - 8]
+  $('volume').querySelector('use').setAttribute('href', settings.sound ? '#sound' : '#muted')
+  label($('volume'), settings.sound ? '关闭朗读' : '开启朗读')
+  if (save) localStorage.setItem('bobo.settings', JSON.stringify(settings))
+}
+
+function toggleSound() {
+  settings.sound = !settings.sound
+  if (settings.sound) enableAudio()
+  else hush()
+  preferences()
+  if (!$('panel').open) toast(settings.sound ? '已开启自动朗读' : '已关闭自动朗读')
+}
+$('volume').onclick = toggleSound
+$('readAloud').onchange = toggleSound
+$('rate').oninput = event => {
+  settings.rate = Number(event.target.value)
+  settings.rateChosen = true
+  preferences()
+}
+for (const key of ['voice', 'persona']) {
+  $(key).onchange = () => {
+    if (voiceKind === 'preview') hush()
+    settings[key] = $(key).value
+    preferences()
+  }
+}
+$('previewVoice').onclick = () => {
+  if (voiceKind === 'preview') return hush()
+  voiceHint()
+  enableAudio()
+  const face = { warm: 'gentle', quiet: 'calm', playful: 'joy' }[settings.persona]
+  say({ text: '嗨，我是 Bobo。今天有什么想和我分享的吗？', face }, 'preview')
+}
+$('remember').onchange = () => {
+  if (settings.remember && journal.messages.length) {
+    $('remember').checked = true
+    return confirmClear(true)
+  }
+  settings.remember = !settings.remember
+  preferences()
+  if (settings.remember) saveJournal()
+  else localStorage.removeItem('bobo.journal')
+}
+
+function append(parent, tag, text, name) {
+  const node = document.createElement(tag)
+  node.textContent = text
+  if (name) node.className = name
+  parent.appendChild(node)
+}
+
+function showJournal() {
+  $('notes').replaceChildren()
+  $('messages').replaceChildren()
+  if (journal.notes.length) {
+    append($('notes'), 'strong', 'Bobo 记得')
+    for (const note of journal.notes) append($('notes'), 'p', note)
+  }
+  if (!journal.messages.length) append($('messages'), 'p', '和我聊聊吧，对话会出现在这里。', 'empty')
+  for (const message of [...journal.messages].reverse()) {
+    const card = document.createElement('article')
+    const date = new Date(message.time).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
+    append(card, 'small', date + (message.local ? ' · 本地回复' : ''))
+    append(card, 'p', message.user, 'mine')
+    append(card, 'p', message.reply)
+    $('messages').appendChild(card)
+  }
+  $('erase').hidden = !journal.messages.length
+}
+
+function panel(records) {
+  deferPrompt()
+  $('panelName').textContent = records ? '对话记录' : '设置'
+  $('journal').hidden = !records
+  $('preferences').hidden = records
+  $('erase').hidden = true
+  if (records) showJournal()
+  else showMood()
+  $('panel').showModal()
+  $('journal').scrollTop = 0
+}
+$('records').onclick = () => panel(true)
+$('options').onclick = () => panel(false)
+$('dismiss').onclick = () => $('panel').close()
+$('panel').onclick = event => {
+  if (event.target !== $('panel')) return
+  const rect = $('panel').getBoundingClientRect()
+  if (event.clientX < rect.left || event.clientX > rect.right ||
+      event.clientY < rect.top || event.clientY > rect.bottom) $('panel').close()
+}
+
+function confirmClear(disable) {
+  queuedClear = disable
+  $('confirmClear').showModal()
+}
+$('erase').onclick = () => confirmClear(false)
+$('cancel').onclick = () => $('confirmClear').close()
+function resetJournal() {
+  $('confirmClear').close()
+  cam?.forget()
+  promptRequest?.abort()
+  hush()
+  stopMic?.(false)
+  stopMic = null
+  active = recording = false
+  $('mic').disabled = false
+  voiceParts.length = 0
+  turns.clear()
+  agent.dispatch('clear')
+  delete journal.mood
+  delete journal.feedback
+  journal.messages.length = journal.notes.length = 0
+  $('messages').replaceChildren()
+  $('notes').replaceChildren()
+  $('erase').hidden = true
+  if (!$('journal').hidden) showJournal()
+  showMood()
+  bubble(welcome)
+  update()
+}
+$('clear').onclick = () => {
+  resetJournal()
+  localStorage.removeItem('bobo.journal')
+  if (queuedClear) settings.remember = false
+  preferences()
+}
+
+// 其他页面删除记录时，同步取消本页的在途回复，避免旧对话被重新写回。
+window.addEventListener('storage', ({ key, newValue }) => {
+  if (key === null || (key === 'bobo.journal' && newValue === null)) resetJournal()
+  if (key !== 'bobo.settings') return
+  const remember = JSON.parse(newValue)?.remember !== false
+  if (settings.remember === remember) return
+  settings.remember = remember
+  resetJournal()
+  preferences(false)
+})
+
+function showMood() {
+  const { user, bobo } = currentMood(agent.mood)
+  const describe = state => '效价 ' + state.v.toFixed(2) + '　唤醒度 ' + state.a.toFixed(2)
+  $('userVA').textContent = '你（估计）　' + describe(user)
+  $('boboVA').textContent = 'Bobo　' + describe(bobo)
+}
+
+for (const key of ['proactive', 'smartPrompt', 'promptSound', 'saveMood']) {
+  $(key).onchange = () => {
+    settings[key] = $(key).checked
+    if (!settings.proactive) agent.dispatch('interrupt')
+    if (key === 'saveMood') saveJournal()
+    preferences()
+  }
+}
+
+document.addEventListener('visibilitychange', () => deferPrompt())
+$('panel').addEventListener('close', () => {
+  if (voiceKind === 'preview') hush()
+  agent.dispatch('activity')
+})
+
+async function checkIn(action) {
+  const last = journal.messages.at(-1)
+  if (settings.smartPrompt) {
+    const request = promptRequest = new AbortController()
+    const { signal } = request
+    try {
+      const info = await context(last.user, signal, true)
+      const response = await post('proactive', info, signal)
+      const result = await response.json()
+      // 模型可以主动选择静默。仅当服务不可用时使用本地关心语。
+      if (!result.local) {
+        if (!result.response) return
+        action = agent.expression(result)
+      }
+    } catch {
+      if (signal.aborted) return
+    } finally {
+      if (promptRequest === request) promptRequest = null
+    }
+    if (signal.aborted || busy() || !settings.proactive || last !== journal.messages.at(-1)) return
+  }
+  last.reply += '\n' + action.text
+  saveJournal()
+  say(action, 'prompt')
+}
+
+setInterval(() => {
+  if ($('panel').open && $('moods').open) showMood()
+  const action = agent.dispatch('idle', { enabled: settings.proactive, busy: busy() })
+  if (action) checkIn(action)
+}, 2000)
+
+preferences()
+update()
