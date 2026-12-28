@@ -27,6 +27,14 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.client.close)
         await self.client.start_server()
 
+    async def test_persona_endpoint_exposes_traits(self):
+        response = await self.client.get("/api/persona")
+        self.assertEqual(response.status, 200)
+        data = await response.json()
+        self.assertEqual(data["name"], "Bobo")
+        self.assertIn("extraversion", data["traits"])
+        self.assertIn("close", data["relationship_stages"])
+
     async def test_chat_combines_parts_without_raw_media(self):
         reply = Mock()
         reply.message.content = '{"response":"替你开心！"}'

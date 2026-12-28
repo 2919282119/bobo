@@ -57,13 +57,34 @@ function checkIn({ user, bobo }, score) {
   return { text: '要不要休息一下，看看远处？', face: 'smile' }
 }
 
+export function relationshipStage(affection) {
+  if (affection >= 70) return 'close'
+  if (affection >= 35) return 'familiar'
+  return 'acquainted'
+}
+
+export function updateRelationship(previous, feedbackLast = 'neutral', now = Date.now()) {
+  const base = previous && typeof previous.affection === 'number'
+    ? previous
+    : { affection: 20, stage: 'acquainted', lastVisit: now }
+  const daysAway = Math.max(0, (now - (base.lastVisit || now)) / 86400000)
+  const decay = daysAway > 3 ? Math.min(base.affection - 15, (daysAway - 3) * 0.5) : 0
+  const delta = feedbackLast === 'positive' ? 1.5 : feedbackLast === 'negative' ? -2 : 0.4
+  const clampedDelta = Math.max(-2, Math.min(2, delta))
+  const affection = Math.round(Math.max(0, Math.min(100, base.affection - Math.max(0, decay) + clampedDelta)) * 10) / 10
+  return { affection, stage: relationshipStage(affection), lastVisit: now }
+}
+
 export class Agent {
   due = 0
   lastPrompt = -Infinity
 
-  constructor(mood, feedback) {
+  constructor(mood, feedback, relationship) {
     this.mood = currentMood(mood)
     this.feedback = feedback || { last: 'neutral', score: 0 }
+    this.relationship = relationship && typeof relationship.affection === 'number'
+      ? { affection: relationship.affection, stage: relationshipStage(relationship.affection), lastVisit: relationship.lastVisit || Date.now() }
+      : { affection: 20, stage: 'acquainted', lastVisit: Date.now() }
   }
 
   // 负反馈后给用户留出更多时间，后续明确的正反馈逐步恢复节奏。
@@ -88,6 +109,7 @@ export class Agent {
       case 'clear':
         this.mood = currentMood(null, now)
         this.feedback = { last: 'neutral', score: 0 }
+        this.relationship = { affection: 20, stage: 'acquainted', lastVisit: now }
         this.lastPrompt = -Infinity
         this.due = 0
         break
@@ -109,6 +131,7 @@ export class Agent {
         const change = last === 'positive' ? 1 : last === 'negative' ? -1 : 0
         const score = Math.max(-3, Math.min(3, this.feedback.score + change))
         this.feedback = { last, score }
+        this.relationship = updateRelationship(this.relationship, last, now)
         const quiet = /安静|晚安|再见|不想再?聊|(?:让我|想)一个人[待呆静]/.test(text) ||
           /(?:别|不要|不用|不必)再?(?:说|打扰|聊|主动|回复|回我|问|追问|关心)/.test(text)
         const cooling = now - this.lastPrompt < 300000 - Math.min(score, 0) * 120000

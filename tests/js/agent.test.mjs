@@ -133,3 +133,22 @@ test('稳定的视觉线索仅在空闲时触发表情，不改变情绪估计',
   assert.equal(agent.dispatch('gesture', { visual: '' }), undefined)
   assert.deepEqual(agent.mood, before)
 })
+
+test('关系亲密度随互动缓慢变化、有边界且清空时重置', () => {
+  const agent = new Agent()
+  assert.equal(agent.relationship.stage, 'acquainted')
+  assert.equal(agent.relationship.affection, 20)
+  agent.dispatch('answer', { ...turn, result: { feedback: 'positive' } }, 1000)
+  assert.equal(agent.relationship.affection, 21.5)
+  agent.dispatch('answer', { ...turn, result: { feedback: 'negative' } }, 2000)
+  assert.equal(agent.relationship.affection, 19.5)
+  // 连续正向互动升到 familiar
+  let t = 3000
+  for (let i = 0; i < 12; i++, t += 1000) {
+    agent.dispatch('answer', { ...turn, result: { feedback: 'positive' } }, t)
+  }
+  assert.equal(agent.relationship.stage, 'familiar')
+  agent.dispatch('clear', {}, t + 1000)
+  assert.equal(agent.relationship.affection, 20)
+  assert.equal(agent.relationship.stage, 'acquainted')
+})

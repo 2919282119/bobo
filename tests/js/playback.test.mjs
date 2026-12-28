@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import { enableAudio, speak, silence } from '../../web/devices.js'
+import { enableAudio, speak, silence, interruptProgress } from '../../web/devices.js'
 
 const options = { speaker: 'Vivian', emotion: 'gentle', instruction: '轻声安慰' }
 const block = 2880 * 2
@@ -194,4 +194,19 @@ test('浏览器支持 speechSynthesis 时系统朗读不请求 /api/voice 且可
   assert.ok(synth.cancel.mock.callCount() >= 2)
   await speaking
   assert.equal(s.ended.mock.callCount(), 0)
+})
+
+test('打断朗读时能估算已说与未说的文本片段', async t => {
+  const s = setup(t)
+  const req = speak('今天天气真不错呀，要不要一起出去走走', 1, s.started, s.ended, options)
+  s.stream.enqueue(new Uint8Array(block))
+  await setImmediate()
+  const progress = interruptProgress(Date.now() + 1000)
+  assert.ok(progress)
+  assert.ok(progress.said.length > 0 && progress.unsaid.length >= 2)
+  assert.equal(progress.said + progress.unsaid, '今天天气真不错呀，要不要一起出去走走')
+  silence()
+  assert.equal(interruptProgress(), null)
+  s.stream.close()
+  await req
 })

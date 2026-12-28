@@ -3,7 +3,7 @@ import { Behavior } from './behavior.mjs'
 import { Agent, currentMood } from './agent.mjs'
 import { recall, remember } from './memory.mjs'
 import { camera, isVisualQuestion } from './camera.js'
-import { post, microphone, enableAudio, speak, silence } from './devices.js'
+import { post, microphone, enableAudio, speak, silence, interruptProgress } from './devices.js'
 
 const $ = id => document.getElementById(id)
 const stage = $('stage')
@@ -15,11 +15,16 @@ const settings = { sound: true, voice: 'Vivian', persona: 'warm', remember: true
 // 旧版启动时自动保存了「自然」。用户之后手动选回这一档时保留选择。
 if (settings.rate == null || (settings.rate === 1 && !settings.rateChosen)) settings.rate = 1.1
 const journal = (settings.remember && JSON.parse(localStorage.getItem('bobo.journal'))) || { messages: [], notes: [] }
-const agent = new Agent(settings.remember && settings.saveMood && journal.mood, settings.remember && journal.feedback)
+const agent = new Agent(
+  settings.remember && settings.saveMood && journal.mood,
+  settings.remember && journal.feedback,
+  settings.remember && journal.relationship
+)
 const behavior = new Behavior()
 let stopMic, cam, toastTimer, queuedClear
 let active = false, recording = false, offline = false
 let voiceState = '', voiceKind = ''
+let pendingInterrupted = null, lastAiToneFlagged = false
 const voiceParts = []
 
 function toast(text) {
@@ -79,7 +84,11 @@ function voiceEnded(error) {
   update()
 }
 
-function hush() {
+function hush(captureInterrupt = false) {
+  if (captureInterrupt && voiceKind === 'reply' && voiceState) {
+    const progress = interruptProgress()
+    if (progress) pendingInterrupted = progress
+  }
   silence()
   voiceEnded()
 }
@@ -96,27 +105,44 @@ function say({ text, face, speech }, kind = 'reply') {
   }, voiceEnded, { speaker: settings.voice, emotion: speech?.emotion || face, instruction: speech?.instruction || '' })
 }
 
+function recentOpenings() {
+  return journal.messages
+    .slice(-6)
+    .map(m => (m.reply || '').trim().split(/[，。！？,.!?\s]/)[0].slice(0, 8))
+    .filter(Boolean)
+}
+
 async function context(query, signal, proactive = false) {
   const question = proactive ? '' : query
   const visual = cam ? await cam.observe(signal, question) :
     isVisualQuestion(question) ? '本次看图：无法确认，摄像头未开启，请先打开摄像头。' : ''
-  return {
+  const data = {
     visual, persona: settings.persona, mood: currentMood(agent.mood), feedback: agent.feedback,
+    relationship: agent.relationship,
+    recent_openings: recentOpenings(),
     history: journal.messages.slice(-8).map(({ user, reply }) => ({ user, reply })),
     notes: journal.notes, episodes: recall(journal.messages, query)
   }
+  if (!proactive && lastAiToneFlagged) data.ai_tone_warning = true
+  return data
 }
 
 async function ask(parts, signal) {
   bubble('让我想一想…')
   update()
   const info = await context(parts.map(p => p.text).join('\n'), signal)
+  if (pendingInterrupted) {
+    info.interrupted = pendingInterrupted
+    pendingInterrupted = null
+  }
+  lastAiToneFlagged = false
   const response = await post('chat', { parts, ...info }, signal)
   return response.json()
 }
 
 function saveJournal() {
   journal.feedback = agent.feedback
+  journal.relationship = agent.relationship
   if (settings.saveMood && settings.remember) journal.mood = agent.mood
   else delete journal.mood
   if (settings.remember) localStorage.setItem('bobo.journal', JSON.stringify(journal))
@@ -126,6 +152,7 @@ function answer(parts, result) {
   const user = parts.map(p => p.text).join('\n')
   const action = agent.dispatch('answer', { text: user, result, enabled: settings.proactive })
   offline = !!result.local
+  lastAiToneFlagged = !!result.ai_tone_flagged
   if (offline) toast('DeepSeek 暂时不可用，已切换到本地简短回复')
   journal.messages.push({ user, reply: result.response, time: Date.now(), local: offline })
   if (journal.messages.length > 100) journal.messages.shift()
@@ -147,7 +174,7 @@ function deferPrompt(event = 'activity') {
   behavior.cancel()
   behavior.stopGesture()
   agent.dispatch(event)
-  if (voiceKind === 'prompt' || event === 'interrupt') hush()
+  if (voiceKind === 'prompt' || event === 'interrupt') hush(event === 'interrupt')
 }
 
 function send(text) {

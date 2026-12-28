@@ -11,6 +11,7 @@ import numpy as np
 from aiohttp import WSMsgType, web
 
 from app.companion import ROOT, VISUAL_PREFIX, create_client, proactive, respond
+from app.persona import public_profile
 from app.speech import Segmenter, Speech
 from app.local_memory import LocalMemory
 from app.streaming import VoiceEngine, speech_request
@@ -43,6 +44,10 @@ async def local_only(request, handler):
 
 async def home(request):
     return web.FileResponse(ROOT / "web/index.html")
+
+
+async def persona_info(request):
+    return web.json_response(public_profile(), headers={"Cache-Control": "no-store"})
 
 
 async def chat(request):
@@ -241,6 +246,7 @@ def create_app(preload=False):
     app.router.add_post("/api/gaze", gaze)
     app.router.add_post("/api/see", look)
     app.router.add_delete("/api/look", look)
+    app.router.add_get("/api/persona", persona_info)
     app.router.add_get("/api/listen", listen)
     app.router.add_get("/", home)
     app.router.add_static("/", ROOT / "web")

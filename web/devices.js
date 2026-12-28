@@ -6,16 +6,28 @@ export async function post(path, data, signal) {
   return response
 }
 
-let output, playback
+let output, playback, currentSpeech = null
 
 export function enableAudio() {
   output ??= new AudioContext()
   if (output.state === 'suspended') output.resume()
 }
 
+export function interruptProgress(now = Date.now()) {
+  if (!currentSpeech || !currentSpeech.text) return null
+  const { text, startedAt, rate } = currentSpeech
+  if (!startedAt) return { said: '', unsaid: text }
+  const elapsed = Math.max(0, (now - startedAt) / 1000)
+  const charsPerSec = 4.5 * Math.max(0.5, rate || 1)
+  const spoken = Math.min(text.length, Math.floor(elapsed * charsPerSec))
+  if (text.length - spoken < 2) return null
+  return { said: text.slice(0, spoken), unsaid: text.slice(spoken) }
+}
+
 export function silence() {
   playback?.abort()
   playback = null
+  currentSpeech = null
 }
 
 function followVolume() {
@@ -116,19 +128,26 @@ function speakBrowser(text, rate, signal, started) {
 export async function speak(text, rate, started, ended, { speaker = 'Vivian', emotion, instruction } = {}) {
   silence()
   const { signal } = playback = new AbortController()
+  currentSpeech = { text, startedAt: 0, rate }
   const sources = new Set()
   let next = 0, finished = false, mouth, notice
+  const notifyStart = () => {
+    if (currentSpeech && !currentSpeech.startedAt) currentSpeech.startedAt = Date.now()
+    started()
+  }
   signal.onabort = () => {
     for (const source of sources) {
       source.onended = null
       source.stop()
     }
     mouth?.stop()
+    currentSpeech = null
   }
 
   function finish() {
     if (signal.aborted || !finished || sources.size) return
     playback = null
+    currentSpeech = null
     mouth?.stop()
     ended(notice)
   }
@@ -148,7 +167,7 @@ export async function speak(text, rate, started, ended, { speaker = 'Vivian', em
     source.start(when)
     sources.add(source)
     next = when + buffer.duration
-    if (first) started()
+    if (first) notifyStart()
   }
 
   try {
@@ -164,7 +183,7 @@ export async function speak(text, rate, started, ended, { speaker = 'Vivian', em
     if (!next && !signal.aborted) {
       if (speaker !== 'system') notice = '情感语音暂不可用，本次已改用系统朗读'
       const pace = emotion === 'calm' || emotion === 'gentle' ? .9 : 1
-      const browserSpeech = speakBrowser(text, rate * pace, signal, started)
+      const browserSpeech = speakBrowser(text, rate * pace, signal, notifyStart)
       if (browserSpeech) {
         await browserSpeech
       } else {

@@ -13,7 +13,7 @@ Bobo 是一个运行在网页里的中文 AI 女友：屏幕上是一张会动�
 
 **架构**：浏览器负责感知、反射和渲染，以及情绪、驱力、记忆这些状态；所有模型（语音识别、语音合成、视觉）运行在租用的 GPU 服务器上；思考交给 DeepSeek API。
 
-**当前进度**：P0 完成（模型已迁到服务器，可语音对话、看图、情感朗读），P1 起逐步实现上述效果，见 [TODO.md](TODO.md)。
+**当前进度**：P0、P1 完成（人格档案、去 AI 腔、关系状态、打断续说、评测集已落地），接下来推进 P2 情绪与表情，见 [TODO.md](TODO.md)。
 
 **文档导览**
 
@@ -31,13 +31,16 @@ Bobo 是一个运行在网页里的中文 AI 女友：屏幕上是一张会动�
 ├─ Bobo.cmd  StopBobo.cmd        双击启动 / 停止（自动建 SSH 隧道）
 ├─ server.py                     服务入口（aiohttp，127.0.0.1:8765）
 ├─ app/                          后端模块
-│   ├─ companion.py              人格提示词与 DeepSeek 对话
+│   ├─ persona.py                人格档案编译与 AI 腔检查
+│   ├─ companion.py              DeepSeek 对话与上下文组装
 │   ├─ speech.py                 VAD 断句、SenseVoice 转写、emotion2vec 语气
 │   ├─ streaming.py              情感语音子进程管理
 │   ├─ vision.py  counters.py    看图问答、人数与手指计数
 │   ├─ local_memory.py           Mem0 偏好检索子进程管理
 │   ├─ voice.py                  Windows 系统朗读（仅本机运行时可用）
 │   └─ workers/                  独立 venv 中运行的子进程：tts_worker.py、memory_worker.py
+├─ persona/                      人格档案（bobo.json）
+├─ eval/                         30 剧本场景测试集与 AI 腔评测脚本
 ├─ web/                          前端（原生 HTML/CSS/JS，无需打包）
 ├─ tests/
 │   ├─ python/                   后端单元测试
