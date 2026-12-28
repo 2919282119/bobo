@@ -10,7 +10,7 @@ if ! command -v tmux >/dev/null 2>&1; then
   apt-get update -qq && apt-get install -y -qq tmux curl >/dev/null
 fi
 if ! command -v uv >/dev/null 2>&1; then
-  pip install -q -U uv
+  pip install -q -U uv -i https://pypi.tuna.tsinghua.edu.cn/simple || pip install -q -U uv
 fi
 
 TORCH_INDEX="https://download.pytorch.org/whl/cu124"
