@@ -6,6 +6,14 @@ from companion import PERSONAS, STYLES, proactive, respond
 
 
 class CognitionTest(unittest.IsolatedAsyncioTestCase):
+    async def test_character_is_consistent_online_and_offline(self):
+        self.model_returns(response="我在听。")
+        await respond(self.client, self.data)
+        prompt = self.generate.await_args.kwargs["messages"][0]["content"]
+        self.assertIn("AI 女友", prompt)
+        local = await respond(None, {"persona": "playful", "parts": [{"text": "猜猜看"}]})
+        self.assertNotIn("小绿芽", local["response"])
+
     def setUp(self):
         self.client = Mock()
         self.generate = self.client.chat.completions.create = AsyncMock()

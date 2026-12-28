@@ -6,11 +6,28 @@ import numpy as np
 from PIL import Image
 
 from counters import ROOT, RUNTIME, WEIGHTS, Counters, finger_count, hand_only
+from vision import Gaze
 
 SAMPLES = ROOT / "visual-samples"
 
 
 class FingerTest(unittest.TestCase):
+    @unittest.skipUnless((SAMPLES / "portrait.jpg").exists() and (WEIGHTS / "yunet.onnx").exists(),
+                         "需要人像样图与 YuNet")
+    def test_gaze_mirrors_horizontal_position(self):
+        gaze = Gaze()
+        with Image.open(SAMPLES / "portrait.jpg") as portrait:
+            portrait.thumbnail((150, 180))
+            for x in (0, 170):
+                frame = Image.new("RGB", (320, 180))
+                frame.paste(portrait, (x, 0))
+                buf = BytesIO()
+                frame.save(buf, "JPEG")
+                horizontal, vertical = gaze.locate(buf.getvalue())
+                self.assertEqual(horizontal > .5, x == 0)
+                self.assertTrue(0 < vertical < 1)
+        self.assertIsNone(gaze.locate(b""))
+
     def test_rotated_and_mirrored_hand(self):
         # 掌心朝向镜头，拇指收拢，食指和中指伸出。
         hand = np.array([

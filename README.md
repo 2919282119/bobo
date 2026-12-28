@@ -1,4 +1,19 @@
-# Bobo 桌面陪伴机器人
+# Bobo · AI 女友
+
+## 本机 Mem0 与行为仲裁
+
+主服务使用独立子进程预热 Mem0，中文向量模型在 CPU 离线运行。普通对话有超过三条偏好时，按当前问题检索最多三条。预热、忙碌或失败时沿用原有偏好列表。检索超过一秒会停止记忆子进程，重启服务可恢复。原有 DeepSeek 对话仍会收到选中的偏好，智能问候仍使用完整偏好。没有启用 Mem0 云服务。
+
+浏览器仍保留唯一持久记录。Mem0 每次在内存中索引本轮提供的偏好，关闭推理提取和遥测，完成后清空索引和历史。旧对话继续使用 BM25。重建时沿用主环境中的 sentence-transformers 和 PyTorch，在项目根目录运行以下命令。
+
+```powershell
+python -m venv --system-site-packages --without-pip .models/memory-env
+uv pip install --python .models/memory-env/Scripts/python.exe --no-deps mem0ai==1.0.1 qdrant-client==1.16.2 portalocker posthog diskcache pytz sqlalchemy grpcio backoff "protobuf>=5.29,<6" greenlet
+python -c "from huggingface_hub import snapshot_download; snapshot_download('BAAI/bge-small-zh-v1.5',local_dir='.models/bge-small-zh',allow_patterns=['*.json','vocab.txt','model.safetensors','1_Pooling/*'])"
+python -B -X utf8 -m unittest discover -s tests -p test_local_memory.py -v
+```
+
+行为验收覆盖三种冲突。等待智能问候时允许即时表情，表情尚未结束时丢弃迟到的问候。用户插话或清空记录后旧意图失效。智能问候超过 12 秒后不补发。普通对话不受此时限影响。
 
 在这台 Windows 电脑上双击 [Bobo.cmd](Bobo.cmd) 即可打开 [Bobo](http://127.0.0.1:8765/)。已有服务时复用它。手动运行时请用原项目的 Python 3.11 环境。
 
@@ -6,11 +21,11 @@
 python -B -X utf8 server.py --open
 ```
 
-- 推荐用本机 Chrome 或 Edge。点击 Bobo 可以听到招呼，右上角喇叭切换自动朗读。打开设置，选择温暖细心、俏皮好奇或安静内敛，再选声音、调语速并试听。朗读默认「稍快」，可以调回「自然」。试听只在本机合成。
+- 推荐用本机 Chrome 或 Edge。点击面部展开或收起操作栏，按 Enter 展开并输入，Esc 收起。点击「嗨」听到招呼，右上角喇叭切换自动朗读。打开设置，选择温暖细心、俏皮好奇或安静内敛，再选声音、调语速并试听。朗读默认「稍快」，可以调回「自然」。试听只在本机合成。
 - 输入文字按回车发送。点「开始语音」后授权麦克风，显示「聆听中」时即可连续说话。模型后台预热需要几十秒，期间可以打字。点「结束语音」会处理最后一段有效语音。
 - 可以试着说「今天有点累」，等 Bobo 开始思考后接着说「不过我把最难的事做完了」。它会把未回复的两句话放在一起回应。开始朗读后再说话会停播并开启新一轮。
 - 输入框左侧的摄像头默认关闭。开启后，等预览显示「本机感知中」，就可以问「画面里有几个人？」「我伸了几根手指？」「我手里拿的是什么？」。换个手势，45 秒内接着问「那现在呢？」，Bobo 会重新看当前画面。用语音提问时，请把手掌和指尖完整留在镜头里，直到预览显示结果。
-- 平时网页可见时约每 2 秒在本机分析一帧。连续两帧识别到同一新动作时，空闲的 Bobo 会短暂改变表情。隐藏页面会暂停摄像头感知，点击预览的关闭按钮可停用。已经开启的麦克风在后台仍会监听，离开前可以点「结束语音」。
+- 摄像头开启、网页可见时，本机通过 /api/gaze 以最多约 15 帧/秒追踪最大人脸的双眼中点，另每 2 秒分析一次动作。收起操作栏不停止采集，点设备提示可重新展开。连续两帧识别到同一新动作时，空闲的 Bobo 会短暂改变表情。隐藏页面会暂停摄像头感知，点击预览的关闭按钮可停用。已经开启的麦克风在后台仍会监听，离开前可以点「结束语音」。
 - 右上角「对话记录」可查看和清空偏好及对话。设置可关闭跨刷新记忆。关闭网页会停止采集。自行从命令行或脚本启动的服务可在启动窗口按 Ctrl+C 关闭。
 
 ## 情绪和主动陪伴

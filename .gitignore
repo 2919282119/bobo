@@ -1,4 +1,6 @@
 .env
+remote.env
+autoDL.txt
 __pycache__/
 .venv/
 .models/

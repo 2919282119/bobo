@@ -36,13 +36,40 @@ async function run() {
       await page.press('#input', 'Enter')
     }
 
+    let target = [.2, .4]
+    await page.route('**/api/gaze', route => route.fulfill({ body: JSON.stringify(target) }))
     await page.goto('http://127.0.0.1:8765/')
+    assert.equal(await page.isVisible('#composer'), false)
+    assert.equal(await page.locator('#stage img').count(), 0)
+    assert.equal(await page.locator('.eyes').count(), 2)
+    await page.mouse.move(880, 300)
+    assert.ok(await page.evaluate(() => parseFloat(document.querySelector('#stage').style.getPropertyValue('--gx')) > 0))
+    await page.screenshot({ path: 'tests/electronic.png' })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.screenshot({ path: 'tests/electronic-mobile.png' })
+    await page.keyboard.press('Enter')
+    assert.equal(await page.isVisible('#composer'), true)
+    await page.keyboard.press('Escape')
+    assert.equal(await page.isVisible('#composer'), false)
+    await page.click('#robot')
     await page.click('#volume')
     await send('画面中有几个人？')
     await page.locator('#sentence').filter({ hasText: '摄像头未开启' }).waitFor()
     assert.equal(frames.length, 0)
     await page.click('#cameraBtn')
     await page.getByText('本机感知中').waitFor()
+    await page.click('#robot')
+    await page.waitForFunction(() => parseFloat(document.querySelector('#stage').style.getPropertyValue('--gx')) < 0,
+      undefined, { timeout: 3000 })
+    await page.getByRole('button', { name: '摄像头 · 查看' }).click()
+    await page.getByText('跟随中', { exact: true }).waitFor()
+    await page.waitForFunction(() => document.querySelector('.look').getCTM().e <
+      document.querySelector('.eyes').getCTM().e - 5)
+    target = [.8, .4]
+    await page.waitForFunction(() => document.querySelector('.look').getCTM().e >
+      document.querySelector('.eyes').getCTM().e + 5)
+    target = null
+    await page.getByText('未检测到人脸', { exact: true }).waitFor()
     const video = page.locator('#video')
     for (const [i, question] of ['视频里面有几个人？', '手指比的是几？', '我手里拿的是什么？'].entries()) {
       await video.evaluate(v => new Promise(resolve => v.requestVideoFrameCallback(() => resolve())))

@@ -24,6 +24,29 @@ def read_frame(jpeg):
         return None
 
 
+class Gaze:
+    """独立于慢速视觉问答，在 CPU 上找最大人脸的双眼中点。"""
+    detector = None
+
+    def locate(self, jpeg):
+        import cv2
+        import numpy as np
+        from counters import WEIGHTS
+
+        image = read_frame(jpeg)
+        if image is None:
+            return None
+        if self.detector is None:
+            self.detector = cv2.FaceDetectorYN.create(str(WEIGHTS / "yunet.onnx"), "", image.size, .75)
+        self.detector.setInputSize(image.size)
+        boxes = self.detector.detect(cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR))[1]
+        if boxes is None:
+            return None
+        face = max(boxes, key=lambda row: row[2] * row[3])
+        return [1 - float(face[4] + face[6]) / (2 * image.width),
+                float(face[5] + face[7]) / (2 * image.height)]
+
+
 def visual_prompt(text):
     # 小模型对短英文视觉问题更稳定。其他问题保留原话，要求简短描述可见证据。
     if re.search("衣服|穿|上衣|外套", text):

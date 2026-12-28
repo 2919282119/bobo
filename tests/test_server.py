@@ -137,6 +137,14 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                     await ws.receive(timeout=2)
                 self.assertEqual([c.args[0]["type"] for c in send.await_args_list], ["end", "text"])
 
+    async def test_gaze_stays_local(self):
+        with patch.object(self.client.app[server.GAZE], "locate", return_value=[.2, .4]):
+            response = await self.client.post("/api/gaze", data=b"jpeg")
+            self.assertEqual(await response.json(), [.2, .4])
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.generate.assert_not_awaited()
+        self.vision.describe.assert_not_called()
+
     async def test_voice_and_look_stay_local(self):
         with patch.object(server, "synthesize", return_value=b"RIFF") as synthesize:
             response = await self.client.post("/api/voice", json={"text": "你好", "rate": 0.9})

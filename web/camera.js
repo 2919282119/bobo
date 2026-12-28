@@ -20,10 +20,11 @@ export function isVisualQuestion(query = '') {
     /这件衣服.{0,4}颜色|我.{0,5}戴.{0,5}眼镜(吗|没|了没)/.test(text)
 }
 
-export function camera(video, status, close, onGesture) {
+export function camera(video, status, close, onGesture, onGaze) {
   const session = new AbortController()
   const { signal } = session
   let track, timer, pending, frameController, inspection
+  let gazeTimer, tracking, lastSeen = 0
   let resultUntil = 0
   let lastQuestion = '', askedAt = 0
   let ready = false, latest = null, stable = ''
@@ -111,7 +112,38 @@ export function camera(video, status, close, onGesture) {
     return visual
   }
 
+  async function follow() {
+    if (tracking || video.readyState < 2 || !video.videoWidth || !video.videoHeight || document.hidden) return
+    const current = tracking = new AbortController()
+    const active = AbortSignal.any([signal, current.signal, AbortSignal.timeout(500)])
+    try {
+      const frame = await new Promise(resolve => snapshot(320, 240).toBlob(resolve, 'image/jpeg', .8))
+      if (!frame || active.aborted) {
+        if (!signal.aborted && !current.signal.aborted) onGaze(null, '跟踪不可用')
+        return
+      }
+      const target = await (await post('gaze', frame, active)).json()
+      if (active.aborted || document.hidden) return
+      if (target) {
+        lastSeen = Date.now()
+        onGaze(target, '跟随中')
+      } else if (Date.now() - lastSeen > 450) onGaze(null, '未检测到人脸')
+    } catch {
+      if (!signal.aborted && !current.signal.aborted) onGaze(null, '跟踪不可用')
+    } finally {
+      if (tracking === current) tracking = null
+    }
+  }
+
+  function pauseGaze() {
+    clearInterval(gazeTimer)
+    tracking?.abort()
+    onGaze?.(null, document.hidden ? '已暂停' : '等待画面')
+  }
+
   function visibility() {
+    pauseGaze()
+    if (onGaze && !document.hidden) gazeTimer = setInterval(follow, 66)
     clearInterval(timer)
     track.enabled = !document.hidden
     if (document.hidden) {
@@ -133,6 +165,7 @@ export function camera(video, status, close, onGesture) {
   function stop() {
     if (signal.aborted) return
     session.abort()
+    pauseGaze()
     clearInterval(timer)
     if (track) {
       track.onended = null
@@ -155,7 +188,12 @@ export function camera(video, status, close, onGesture) {
       }
       document.addEventListener('visibilitychange', visibility, { signal })
       visibility()
-      await post('look', new Blob(), signal)
+      try {
+        await post('look', new Blob(), signal)
+      } catch {
+        if (!signal.aborted) status('看图模型不可用')
+        return
+      }
       if (signal.aborted) return
       ready = true
       visibility()

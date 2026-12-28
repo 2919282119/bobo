@@ -12,17 +12,21 @@ from aiohttp import WSMsgType, web
 
 from companion import ROOT, VISUAL_PREFIX, create_client, proactive, respond
 from speech import Segmenter, Speech
+from local_memory import LocalMemory
 from streaming import VoiceEngine, speech_request
-from vision import Vision
+from vision import Gaze, Vision
 from voice import synthesize
 
 
 PORT = 8765
 URL = f"http://127.0.0.1:{PORT}"
 CLIENT = web.AppKey("client")
+MEMORY = web.AppKey("memory", LocalMemory)
 ENGINE = web.AppKey("engine", VoiceEngine)
 VISION = web.AppKey("vision", Vision)
 VISION_POOL = web.AppKey("vision_pool", ThreadPoolExecutor)
+GAZE_POOL = web.AppKey("gaze_pool", ThreadPoolExecutor)
+GAZE = web.AppKey("gaze", Gaze)
 SPEECH = web.AppKey("speech", asyncio.Future)
 SPEECH_POOL = web.AppKey("speech_pool", ThreadPoolExecutor)
 
@@ -44,7 +48,10 @@ async def home(request):
 async def chat(request):
     try:
         handler = proactive if request.path == "/api/proactive" else respond
-        result = await handler(request.app[CLIENT], await request.json())
+        data = await request.json()
+        if handler is respond and MEMORY in request.app and isinstance(data, dict):
+            await request.app[MEMORY].select(data)
+        result = await handler(request.app[CLIENT], data)
     except (ValueError, KeyError, TypeError):
         raise web.HTTPBadRequest()
     return web.json_response(result)
@@ -84,6 +91,14 @@ async def voice(request):
         raise web.HTTPBadRequest()
     wav = await asyncio.to_thread(synthesize, text, data.get("rate", 1.0))
     return web.Response(body=wav, content_type="audio/wav")
+
+
+async def gaze(request):
+    app = request.app
+    target = await asyncio.get_running_loop().run_in_executor(
+        app[GAZE_POOL], app[GAZE].locate, await request.read()
+    )
+    return web.json_response(target, headers={"Cache-Control": "no-store"})
 
 
 async def look(request):
@@ -180,7 +195,9 @@ async def listen(request):
 async def models(app):
     app[CLIENT] = create_client()
     app[VISION] = Vision()
-    with ThreadPoolExecutor(1) as speech_pool, ThreadPoolExecutor(1) as vision_pool:
+    app[GAZE] = Gaze()
+    with ThreadPoolExecutor(1) as speech_pool, ThreadPoolExecutor(1) as vision_pool, ThreadPoolExecutor(1) as gaze_pool:
+        app[GAZE_POOL] = gaze_pool
         app[SPEECH_POOL] = speech_pool
         app[VISION_POOL] = vision_pool
         app[SPEECH] = asyncio.get_running_loop().run_in_executor(speech_pool, Speech)
@@ -195,17 +212,28 @@ async def models(app):
             speech.close()
 
 
+async def memory_runtime(app):
+    memory = app[MEMORY] = LocalMemory()
+    task = asyncio.create_task(memory.start())
+    yield
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    await memory.close()
+
+
 def create_app(preload=False):
     app = web.Application(middlewares=[local_only], client_max_size=512 * 1024)
     app[ENGINE] = VoiceEngine()
     app.cleanup_ctx.append(models)
     if preload:
+        app.cleanup_ctx.append(memory_runtime)
         app.on_startup.append(preload_voice)
     app.router.add_post("/api/chat", chat)
     app.router.add_post("/api/proactive", chat)
     app.router.add_post("/api/stream", stream_voice)
     app.router.add_post("/api/voice", voice)
     app.router.add_post("/api/look", look)
+    app.router.add_post("/api/gaze", gaze)
     app.router.add_post("/api/see", look)
     app.router.add_delete("/api/look", look)
     app.router.add_get("/api/listen", listen)

@@ -1,4 +1,5 @@
 import { Turns } from './turns.mjs'
+import { Behavior } from './behavior.mjs'
 import { Agent, currentMood } from './agent.mjs'
 import { recall, remember } from './memory.mjs'
 import { camera, isVisualQuestion } from './camera.js'
@@ -15,7 +16,8 @@ const settings = { sound: true, voice: 'Vivian', persona: 'warm', remember: true
 if (settings.rate == null || (settings.rate === 1 && !settings.rateChosen)) settings.rate = 1.1
 const journal = (settings.remember && JSON.parse(localStorage.getItem('bobo.journal'))) || { messages: [], notes: [] }
 const agent = new Agent(settings.remember && settings.saveMood && journal.mood, settings.remember && journal.feedback)
-let stopMic, cam, toastTimer, queuedClear, promptRequest, gestureTimer
+const behavior = new Behavior()
+let stopMic, cam, toastTimer, queuedClear
 let active = false, recording = false, offline = false
 let voiceState = '', voiceKind = ''
 const voiceParts = []
@@ -33,8 +35,7 @@ function label(button, text) {
 }
 
 function bubble(text, face = 'smile') {
-  clearTimeout(gestureTimer)
-  gestureTimer = null
+  behavior.stopGesture()
   stage.dataset.face = face
   $('sentence').textContent = text
   $('sentence').classList.toggle('long', text.length > 28)
@@ -42,6 +43,7 @@ function bubble(text, face = 'smile') {
 }
 
 function update() {
+  sensors()
   const typing = !!input.value.trim()
   const pending = turns.pending
   const waiting = pending.length > 0
@@ -142,7 +144,8 @@ const turns = new Turns(ask, answer, () => {
 })
 
 function deferPrompt(event = 'activity') {
-  promptRequest?.abort()
+  behavior.cancel()
+  behavior.stopGesture()
   agent.dispatch(event)
   if (voiceKind === 'prompt' || event === 'interrupt') hush()
 }
@@ -171,7 +174,55 @@ $('shortcuts').onclick = event => {
   if (button) send(button.dataset.text)
 }
 $('stopVoice').onclick = () => deferPrompt('interrupt')
-$('robot').onclick = () => {
+function showControls(open) {
+  stage.classList.toggle('open', open)
+  $('robot').setAttribute('aria-expanded', String(open))
+  label($('robot'), open ? '隐藏操作栏' : '显示操作栏')
+}
+
+function sensors() {
+  const devices = [stopMic && '麦克风', cam && '摄像头'].filter(Boolean)
+  $('sensors').hidden = !devices.length
+  $('sensors').textContent = devices.join(' · ') + ' · 查看'
+}
+
+$('robot').onclick = () => showControls(!stage.classList.contains('open'))
+$('sensors').onclick = () => showControls(true)
+document.addEventListener('keydown', event => {
+  if ($('panel').open || event.isComposing) return
+  if (event.key === 'Escape') showControls(false)
+  if (event.key === 'Enter' && event.target === document.body) {
+    event.preventDefault()
+    showControls(true)
+    input.focus()
+  }
+})
+
+const motion = matchMedia('(prefers-reduced-motion: reduce)')
+function lookAt(x = .5, y = .5) {
+  stage.style.setProperty('--gx', Math.max(-39, Math.min(39, (x - .5) * 115)) + 'px')
+  stage.style.setProperty('--gy', Math.max(-22, Math.min(22, (y - .5) * 60)) + 'px')
+}
+function trackFace(target, status) {
+  $('gazeStatus').textContent = status
+  stage.classList.toggle('tracking', !!target)
+  lookAt(...(target || []))
+}
+$('robot').onpointermove = event => {
+  if (!cam && !motion.matches) lookAt(event.clientX / innerWidth, event.clientY / innerHeight)
+}
+$('robot').onpointerleave = () => { if (!cam) lookAt() }
+function blink() {
+  if (!motion.matches && !document.hidden) {
+    for (const eye of document.querySelectorAll('.eyes')) {
+      eye.animate([{ offset: .48, transform: 'scaleY(.045)' }], { duration: 165, easing: 'ease-in-out' })
+    }
+  }
+  setTimeout(blink, 2400 + Math.random() * 4200)
+}
+setTimeout(blink, 3100)
+
+$('hello').onclick = () => {
   if (turns.pending.length) return
   const wasSpeaking = !!voiceState
   deferPrompt('interrupt')
@@ -226,9 +277,11 @@ $('mic').onclick = () => {
 }
 
 function closeCamera(error) {
-  promptRequest?.abort()
+  behavior.cancel()
+  behavior.stopGesture()
   cam?.stop()
   cam = null
+  sensors()
   $('preview').hidden = true
   $('cameraBtn').setAttribute('aria-pressed', 'false')
   label($('cameraBtn'), '开启摄像头')
@@ -242,13 +295,7 @@ function busy() {
 
 function onGesture(visual) {
   const action = agent.dispatch('gesture', { visual, busy: busy() })
-  if (!action || gestureTimer) return
-  const previous = stage.dataset.face
-  stage.dataset.face = action.face
-  gestureTimer = setTimeout(() => {
-    stage.dataset.face = previous
-    gestureTimer = null
-  }, 1800)
+  if (action) behavior.gesture(stage, action.face)
 }
 
 $('cameraBtn').onclick = () => {
@@ -258,7 +305,8 @@ $('cameraBtn').onclick = () => {
   $('cameraBtn').setAttribute('aria-pressed', 'true')
   $('preview').hidden = false
   $('cameraStatus').textContent = '等待摄像头授权'
-  cam = camera($('video'), status => $('cameraStatus').textContent = status, closeCamera, onGesture)
+  cam = camera($('video'), status => $('cameraStatus').textContent = status, closeCamera, onGesture, trackFace)
+  sensors()
 }
 $('closeCam').onclick = () => closeCamera()
 window.addEventListener('pagehide', () => {
@@ -389,7 +437,7 @@ $('cancel').onclick = () => $('confirmClear').close()
 function resetJournal() {
   $('confirmClear').close()
   cam?.forget()
-  promptRequest?.abort()
+  behavior.cancel()
   hush()
   stopMic?.(false)
   stopMic = null
@@ -452,23 +500,23 @@ $('panel').addEventListener('close', () => {
 async function checkIn(action) {
   const last = journal.messages.at(-1)
   if (settings.smartPrompt) {
-    const request = promptRequest = new AbortController()
-    const { signal } = request
+    const request = behavior.beginPrompt()
+    const signal = behavior.promptSignal
+    let silent = false
     try {
       const info = await context(last.user, signal, true)
       const response = await post('proactive', info, signal)
       const result = await response.json()
       // 模型可以主动选择静默。仅当服务不可用时使用本地关心语。
       if (!result.local) {
-        if (!result.response) return
-        action = agent.expression(result)
+        silent = !result.response
+        if (!silent) action = agent.expression(result)
       }
     } catch {
-      if (signal.aborted) return
-    } finally {
-      if (promptRequest === request) promptRequest = null
+      // 服务失败时保留本地关心语，超时或被打断则丢弃。
     }
-    if (signal.aborted || busy() || !settings.proactive || last !== journal.messages.at(-1)) return
+    if (!behavior.acceptPrompt(request, busy(), settings.proactive) ||
+        silent || last !== journal.messages.at(-1)) return
   }
   last.reply += '\n' + action.text
   saveJournal()
@@ -477,7 +525,7 @@ async function checkIn(action) {
 
 setInterval(() => {
   if ($('panel').open && $('moods').open) showMood()
-  const action = agent.dispatch('idle', { enabled: settings.proactive, busy: busy() })
+  const action = agent.dispatch('idle', { enabled: settings.proactive, busy: busy() || !!behavior.gestureTimer })
   if (action) checkIn(action)
 }, 2000)
 

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#eff8f6">
-  <title>Bobo · 你的陪伴机器人</title>
-  <link rel="icon" href="/bobo.png">
+  <title>Bobo · AI 女友</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -24,19 +24,10 @@
   <main id="stage" data-state="idle" data-face="smile">
     <header>
       <div class="identity">
-        <svg class="logo" viewBox="0 0 128 57" role="img" aria-label="Bobo">
-          <g fill="none" stroke="currentColor" stroke-width="8.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M7 32V16h11c14 0 14 16 0 16H7v17h12c15 0 15-17 0-17z"/>
-            <ellipse cx="49" cy="38" rx="11" ry="11.5"/>
-            <path d="M71 15v23"/><ellipse cx="82" cy="38" rx="11" ry="11.5"/>
-            <ellipse cx="112" cy="38" rx="11" ry="11.5"/>
-          </g>
-          <path fill="#168c5c" d="M111 19Q91 20 93 6q17-1 18 13"/>
-          <path fill="#55ae35" d="M112 19Q112 1 126 1q3 16-14 18"/>
-        </svg>
         <span id="status" role="status">在线</span>
       </div>
       <nav aria-label="陪伴设置">
+        <button class="glass circle" id="hello" aria-label="打招呼">嗨</button>
         <button class="glass" id="records" aria-label="对话记录"><svg><use href="#history"/></svg><span>对话记录</span></button>
         <button class="glass circle" id="volume" title="关闭朗读" aria-label="关闭朗读"><svg><use href="#sound"/></svg></button>
         <button class="glass circle" id="options" title="设置" aria-label="设置"><svg><use href="#gear"/></svg></button>
@@ -48,31 +39,66 @@
         <div id="sentence" aria-live="polite">嗨，我是 Bobo！今天过得怎么样呀？</div>
         <button id="stopVoice" hidden title="停止朗读" aria-label="停止朗读"><svg><use href="#stop"/></svg></button>
       </div>
-      <div class="character">
-        <button id="robot" aria-label="和 Bobo 打招呼">
-          <img src="/bobo.png" alt="" draggable="false">
-          <svg class="face" viewBox="0 0 1248 1254" aria-hidden="true">
-            <defs>
-              <linearGradient id="light" x2="0" y2="1">
-                <stop stop-color="#e4ffff"/><stop offset=".4" stop-color="#97fff9"/><stop offset="1" stop-color="#5aeedc"/>
-              </linearGradient>
-              <radialGradient id="pink"><stop stop-color="#ff9d9e"/><stop offset=".72" stop-color="#ff8497"/><stop offset="1" stop-color="#ff8497" stop-opacity="0"/></radialGradient>
-            </defs>
-            <g class="look">
-              <g class="cheeks" fill="url(#pink)"><ellipse cx="383" cy="645" rx="64" ry="30"/><ellipse cx="858" cy="645" rx="64" ry="30"/></g>
-              <g class="glow">
-                <g class="eyes" fill="url(#light)"><rect x="418" y="467" width="90" height="151" rx="45"/><rect x="733" y="467" width="90" height="151" rx="45"/></g>
-                <g fill="none" stroke="#91fff1" stroke-linecap="round">
-                  <path class="laugh" stroke-width="38" d="M396 565q60-118 122 0m204 0q60-118 122 0"/>
-                  <path class="rest" stroke-width="30" d="M400 550q60 54 120 0m204 0q60 54 120 0"/>
-                  <path class="smile" stroke-width="26" d="M548 632q72 92 144 0"/>
-                </g>
-                <ellipse class="mouth" cx="620" cy="660" rx="53" ry="41" fill="#80f7e6"/>
-              </g>
+      <button id="robot" aria-label="显示操作栏" aria-expanded="false">
+        <svg class="face" viewBox="0 0 1000 560" aria-hidden="true" fill="none" stroke="none">
+          <defs>
+            <linearGradient id="iris" x2="0" y2="1">
+              <stop stop-color="#342274"/><stop offset=".38" stop-color="#7054d5"/>
+              <stop offset=".72" stop-color="#cd83ff"/><stop offset="1" stop-color="#ffbcd9"/>
+            </linearGradient>
+            <linearGradient id="lash" x2="0" y2="1">
+              <stop stop-color="#fff4ff"/><stop offset="1" stop-color="#bc8cff"/>
+            </linearGradient>
+            <path id="opening" d="M-115 4 C-84-106 70-112 112 11 Q82 94 0 94 Q-85 94-115 4Z"/>
+            <clipPath id="lid"><use href="#opening"/></clipPath>
+            <g id="outline">
+              <path fill="url(#lash)" d="M117 14C68-89-71-81-113 18Q-121 4-153-21Q-129-16-117-26L-134-49Q-115-36-97-43C-33-113 91-87 117 14Z"/>
+              <path d="M-69 76Q-15 110 51 86" stroke="#d59aff" stroke-width="5" stroke-linecap="round"/>
             </g>
-          </svg>
-        </button>
-      </div>
+            <g id="jewel">
+              <ellipse rx="82" ry="105" fill="url(#iris)" stroke="#281743" stroke-width="6"/>
+              <ellipse cy="-7" rx="45" ry="69" fill="#211538"/>
+              <path d="M-57 48Q0 110 57 48Q11 137-57 48" fill="#ffdfeb"/>
+              <ellipse cx="-38" cy="-31" rx="24" ry="19" fill="white" transform="rotate(-24 -38 -31)"/>
+              <circle cx="-8" cy="-52" r="7" fill="#ffeafb"/>
+              <circle cx="48" cy="43" r="9" fill="#fff5fb"/>
+              <path d="M-43 27Q-41 45-29 46Q-42 49-43 65Q-46 49-57 46Q-45 44-43 27" fill="white"/>
+            </g>
+            <g id="browShape">
+              <path d="M-102-120Q-38-168 59-130Q-32-151-102-120" fill="#e9bfff"/>
+            </g>
+          </defs>
+          <g transform="translate(278 255)">
+            <g class="brow"><use href="#browShape" transform="scale(1 1)"/></g>
+            <g class="eyes">
+              <g clip-path="url(#lid)">
+                <use href="#opening" fill="#493568"/>
+                <g class="look"><use href="#jewel"/></g>
+              </g>
+              <use href="#outline" transform="scale(1 1)"/>
+            </g>
+            <path class="laugh" d="M-103 22Q0-100 103 22" stroke="url(#lash)" stroke-width="21" stroke-linecap="round"/>
+          </g>
+          <g transform="translate(722 255)">
+            <g class="brow"><use href="#browShape" transform="scale(-1 1)"/></g>
+            <g class="eyes">
+              <g clip-path="url(#lid)">
+                <use href="#opening" fill="#493568"/>
+                <g class="look"><use href="#jewel"/></g>
+              </g>
+              <use href="#outline" transform="scale(-1 1)"/>
+            </g>
+            <path class="laugh" d="M-103 22Q0-100 103 22" stroke="url(#lash)" stroke-width="21" stroke-linecap="round"/>
+          </g>
+          <g transform="translate(500 413)" stroke="#ffb7dc" stroke-linecap="round" stroke-width="10">
+            <path class="smile" d="M-54 0Q0 46 54 0"/>
+            <g class="mouth">
+              <path d="M-50 0Q0 14 50 0C42 80-42 80-50 0Z" fill="#632c58"/>
+              <path d="M-30 42Q0 18 30 42Q0 65-30 42" stroke="none" fill="#ff90bc"/>
+            </g>
+          </g>
+        </svg>
+      </button>
     </section>
 
     <section class="controls" aria-label="对话">
@@ -96,8 +122,10 @@
       </form>
     </section>
 
+    <button id="sensors" hidden></button>
     <aside id="preview" hidden>
       <video id="video" autoplay muted playsinline></video>
+      <span id="gazeStatus">等待画面</span>
       <span id="cameraStatus">本机感知中</span>
       <button id="closeCam" aria-label="关闭摄像头"><svg><use href="#close"/></svg></button>
     </aside>
@@ -147,7 +175,7 @@
       <p>保留最近 100 轮对话和 20 条偏好。关闭后清除已保存的内容，仅在当前页面记住新对话。</p>
       <div class="privacy">
         <strong>关于你的数据</strong>
-        <p>麦克风和摄像头按需开启。声音和画面只在本机处理，不保存录音或照片。摄像头开启且页面可见时约每 2 秒取一帧，问画面时会重新取一帧。</p>
+        <p>麦克风和摄像头按需开启。声音和画面只在本机处理，不保存录音或照片。摄像头开启且页面可见时，本机每秒最多约 15 帧跟随人脸，每 2 秒分析一次动作，问画面时重新取图。收起操作栏不会停止采集。</p>
         <p>可以问“镜头里有几个人”或“我伸了几根手指”。请把手掌正对镜头，保持到出现识别结果。人数、手势及物品识别都可能出错。</p>
         <p>发送给 DeepSeek 的信息包括文字、最近 8 轮对话、最多 3 条相关旧对话、偏好、陪伴风格、反馈、情绪、语气分数及本机识别出的画面文字描述。</p>
       </div>
