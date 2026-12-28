@@ -85,6 +85,23 @@
 
 预计 40～50 分钟，主要时间花在下载上。
 
+> [!WARNING]
+> **释放实例会连数据盘一起删掉**，环境和模型（约 32 GB）都要重装。只是暂时不用的话，在控制台选「关机」而不是「释放」：数据盘会保留，下次开机直接 `start.sh`（关机期间可能按数据盘容量少量计费，以平台规则为准）。
+
+### 一键方式（推荐）
+
+选好镜像、开机、拿到 SSH 地址和端口后，在本机项目根目录运行：
+
+```powershell
+.\deploy\new_server.ps1 -ServerHost connect.xxx.seetacloud.com -Port 12345
+```
+
+脚本依次完成：写 `remote.env`、配免密登录（输入一次密码）、打包上传代码、上传本机 `.models/vision/` 的三个文件、上传 `.env`、运行 `setup.sh`、启动并冒烟测试。最后双击 `Bobo.cmd`。
+
+`setup.sh` 中途失败（比如 hf-mirror 502）时，在服务器上重新运行 `bash deploy/setup.sh` 即可，装好的部分会跳过。
+
+### 手动方式
+
 1. 选**官方基础镜像**（PyTorch + CUDA 12.x + Ubuntu 22.04），不要用社区镜像；数据盘至少 80 GB。
 2. 本机配好免密：`type $HOME\.ssh\id_ed25519.pub | ssh -p 端口 root@地址 "cat >> ~/.ssh/authorized_keys"`。
 3. 把代码传到 `/root/autodl-tmp/bobo`：可以 `git clone`；服务器连 GitHub 不稳时，在本机打包后 `scp`。

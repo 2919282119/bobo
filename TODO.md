@@ -90,5 +90,6 @@
 
 ## 待办杂项
 
-- [ ] 服务器 `uv` 缓存 12 GB，空间不够时运行 `uv cache prune`
+- [ ] 服务器 `uv` 缓存约 12 GB，空间不够时运行 `uv cache prune`
+- [ ] 新服务器上用 `deploy/new_server.ps1` 一键部署的流程尚未实际跑过（脚本只做了语法检查），第一次用到时要盯着输出
 - [ ] `tests/python/test_counters.py` 的实图测试缺少样图（`.models/visual-samples/`），本机和服务器都跳过了

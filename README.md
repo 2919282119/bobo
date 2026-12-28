@@ -33,6 +33,8 @@
 
 所有模型运行在租用的 GPU 服务器上（当前为 AutoDL RTX 4090 48 GB），笔记本只需浏览器和 SSH。整体方案见 [docs/bobo_master_plan.md](docs/bobo_master_plan.md)，部署遇到问题先看 [docs/deploy_troubleshooting.md](docs/deploy_troubleshooting.md)。
 
+**换新服务器**：开机拿到 SSH 地址和端口后，本机运行 `.\deploy\new_server.ps1 -ServerHost 地址 -Port 端口`，会自动完成免密登录、上传代码、安装环境、下载模型和冒烟测试（约 40 分钟）。注意「释放实例」会删除数据盘，不用时选「关机」更省事。详见 [docs/deploy_troubleshooting.md](docs/deploy_troubleshooting.md)。
+
 **服务器端**（代码放在 `/root/autodl-tmp/bobo`，环境、缓存和模型全部在数据盘）：
 
 ```bash
