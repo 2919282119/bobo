@@ -13,16 +13,15 @@ if ! command -v uv >/dev/null 2>&1; then
   pip install -q -U uv -i https://pypi.tuna.tsinghua.edu.cn/simple || pip install -q -U uv
 fi
 
-TORCH_INDEX="https://download.pytorch.org/whl/cu124"
-CORE_TORCH_INDEX="https://download.pytorch.org/whl/cu126"
+PYPI_MIRROR="${PYPI_MIRROR:-https://pypi.tuna.tsinghua.edu.cn/simple}"
 
 echo "==> [2/6] 安装主服务环境 (.models/core-env, Python 3.11)"
 if [ ! -x ".models/core-env/bin/python" ]; then
   uv venv --python 3.11 .models/core-env
 fi
 uv pip install --python .models/core-env/bin/python \
-  --index-url "$CORE_TORCH_INDEX" --extra-index-url "https://pypi.org/simple" --index-strategy unsafe-best-match \
-  "torch==2.7.1+cu126" "torchaudio==2.7.1+cu126" \
+  --default-index "$PYPI_MIRROR" \
+  "torch==2.7.1" "torchaudio==2.7.1" \
   aiohttp openai python-dotenv numpy pillow soundfile scipy psutil \
   funasr modelscope silero-vad "transformers>=5.0,<6" sentence-transformers
 
@@ -31,25 +30,25 @@ if [ ! -x ".venv/bin/python" ]; then
   uv venv --python 3.11 .venv
 fi
 uv pip install --python .venv/bin/python \
-  --index-url "$TORCH_INDEX" --extra-index-url "https://pypi.org/simple" --index-strategy unsafe-best-match \
-  "torch==2.5.1+cu124" "torchaudio==2.5.1+cu124" \
+  --default-index "$PYPI_MIRROR" \
+  "torch==2.5.1" "torchaudio==2.5.1" \
   "transformers==4.57.3" "huggingface-hub==0.36.2" "einops==0.8.2" "accelerate==1.12.0" \
   "tokenizers==0.22.2" "soundfile" "scipy" "numpy" "librosa" "onnxruntime"
-uv pip install --python .venv/bin/python --no-deps "qwen-tts==0.1.1"
-uv pip install --python .venv/bin/python "sox==1.5.0"
+uv pip install --python .venv/bin/python --default-index "$PYPI_MIRROR" --no-deps "qwen-tts==0.1.1"
+uv pip install --python .venv/bin/python --default-index "$PYPI_MIRROR" "sox==1.5.0"
 
 echo "==> [4/6] 安装 Mem0 记忆环境 (.models/memory-env, Python 3.11)"
 if [ ! -x ".models/memory-env/bin/python" ]; then
   uv venv --python 3.11 .models/memory-env
 fi
 uv pip install --python .models/memory-env/bin/python \
-  --index-url "https://download.pytorch.org/whl/cpu" --extra-index-url "https://pypi.org/simple" --index-strategy unsafe-best-match \
-  torch sentence-transformers \
+  --default-index "$PYPI_MIRROR" \
+  "torch==2.7.1" sentence-transformers \
   "mem0ai==1.0.1" "qdrant-client==1.16.2" portalocker posthog diskcache pytz sqlalchemy grpcio backoff "protobuf>=5.29,<6" greenlet
 
 echo "==> [5/6] 安装视觉计数运行时 (.models/vision-runtime)"
 if [ ! -d ".models/vision-runtime/mediapipe" ]; then
-  uv pip install --python .models/core-env/bin/python --target .models/vision-runtime --no-deps \
+  uv pip install --python .models/core-env/bin/python --default-index "$PYPI_MIRROR" --target .models/vision-runtime --no-deps \
     "mediapipe==0.10.21" "protobuf==4.25.8" "opencv-python-headless==4.12.0.88" "absl-py==2.3.1"
 fi
 

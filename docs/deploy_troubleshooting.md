@@ -42,7 +42,7 @@
 | hf-mirror 偶尔返回 `502 Bad Gateway` | 镜像站不稳定 | 直接重试，已下载的文件会保留并续传。连续 3 次重试一般能成功 |
 | Google Storage、`media.githubusercontent.com` 上的 MediaPipe 模型可能下载失败 | 同上 | 从本机 `.models/vision/` 直接 `scp` 上去（共 30 MB） |
 | ModelScope 下载慢 | 每个文件约 4 MB/s | 正常速度。Qwen3-TTS（3.8 GB）约 15 分钟，不用换源 |
-| PyTorch 和 CUDA 相关 wheel 下载约 8 分钟 | torch 本体 866 MB，cuDNN 634 MB | 正常速度。`uv` 有缓存，第二个环境装同版本 torch 时不会重复下载 |
+| PyTorch 和 CUDA 相关 wheel 下载约 8 分钟或直接卡死 | 这批 AutoDL 机器直连 `pypi.org` / `download.pytorch.org` 极慢，阿里云 PyTorch 镜像返回 403 | 全部改走清华 PyPI 镜像（`https://pypi.tuna.tsinghua.edu.cn/simple`）：Linux 上标准 `torch==2.7.1` 自带 cu126，`torch==2.5.1` 自带 cu124，无需访问 `download.pytorch.org`（已写入 `setup.sh`） |
 
 ### 2.3 磁盘
 
