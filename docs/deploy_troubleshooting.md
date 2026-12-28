@@ -79,7 +79,7 @@
 | `tar ... \| ssh ... "tar -x"` 报 `gzip: stdin: not in gzip format` | PowerShell 5.1 的管道会改写二进制流 | 先在本机生成压缩包，再用 `scp` 传上去 |
 | `ssh ... "python -c '...'"` 报引号或语法错误 | PowerShell → ssh → bash 三层引号转义很容易出错 | 把命令写成 `.sh` 脚本，`scp` 上去再执行（`deploy/smoke.sh`、`deploy/run_tests.sh` 就是这么来的） |
 | AutoDL 只给了密码登录 | 默认配置 | 本机 `ssh-keygen -t ed25519`，把公钥追加到服务器的 `~/.ssh/authorized_keys`，之后都免密（`Bobo.cmd` 需要用 `BatchMode`） |
-| `git push` 报 `Failed to connect to github.com port 443 via 127.0.0.1` | git 配置了本机代理，但代理没开 | 开代理，或者用 `git -c http.proxy= -c https.proxy= push`。直连 GitHub 时偶尔会 `Connection was reset`，重试即可 |
+| `git push` 报 `Failed to connect to github.com port 443 via 127.0.0.1` 或 `Connection was reset` | 直连 GitHub 不稳定，全局 git 代理端口不对 | 本机代理端口是 **7897**（备选 7890）。本仓库已配置 `git config --local http.https://github.com.proxy http://127.0.0.1:7897`，只对 GitHub 生效。代理没开时会推送失败，先开代理 |
 
 ## 3. 下次全新部署的步骤
 
