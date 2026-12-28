@@ -1,5 +1,24 @@
 # Bobo · AI 女友
 
+## 服务器部署（推荐）
+
+所有模型运行在租用的 GPU 服务器上（当前为 AutoDL RTX 4090 48 GB），笔记本只需浏览器和 SSH。整体方案见 [docs/bobo_master_plan.md](docs/bobo_master_plan.md)。
+
+**服务器端**（代码放在 `/root/autodl-tmp/bobo`，环境、缓存和模型全部在数据盘）：
+
+```bash
+bash deploy/setup.sh      # 首次：建 3 个 venv（主服务 / TTS / Mem0）并下载全部模型
+# 把 DEEPSEEK_API_KEY、DEEPSEEK_BASE_URL 写入 .env
+bash deploy/start.sh      # 在 tmux 会话 bobo 中启动，只监听 127.0.0.1:8765
+bash deploy/smoke.sh      # 重启并冒烟测试：情感语音、对话、看图
+bash deploy/run_tests.sh  # 运行 Python 测试
+bash deploy/stop.sh
+```
+
+**笔记本端**：复制 `remote.env.example` 为 `remote.env` 填好 SSH 地址，配置免密登录后双击 [Bobo.cmd](Bobo.cmd)。它会建立 `ssh -L 8765:127.0.0.1:8765` 隧道并打开 http://127.0.0.1:8765 。浏览器访问的仍是 localhost，所以麦克风和摄像头权限照常可用。[StopBobo.cmd](StopBobo.cmd) 关闭隧道。没有 `remote.env` 时退回本机运行。
+
+「系统朗读」改用浏览器自带的 `speechSynthesis`，在笔记本上用 Edge/Chrome 的中文语音播放。麦克风上行改为 16 位整数，带宽减半。
+
 ## 本机 Mem0 与行为仲裁
 
 主服务使用独立子进程预热 Mem0，中文向量模型在 CPU 离线运行。普通对话有超过三条偏好时，按当前问题检索最多三条。预热、忙碌或失败时沿用原有偏好列表。检索超过一秒会停止记忆子进程，重启服务可恢复。原有 DeepSeek 对话仍会收到选中的偏好，智能问候仍使用完整偏好。没有启用 Mem0 云服务。

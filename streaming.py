@@ -3,11 +3,12 @@ import asyncio
 import json
 import math
 import struct
+import sys
 
 from companion import ROOT, STYLES
 
 
-PYTHON = ROOT / ".venv/Scripts/python.exe"
+PYTHON = ROOT / (".venv/Scripts/python.exe" if sys.platform == "win32" else ".venv/bin/python")
 WEIGHTS = ROOT / ".models/bobo-tts/model.safetensors"
 
 

@@ -75,6 +75,44 @@ async function readPCM(body, signal, schedule) {
   if (used) flush()
 }
 
+function speakBrowser(text, rate, signal, started) {
+  const synth = globalThis.speechSynthesis
+  const Utterance = globalThis.SpeechSynthesisUtterance
+  if (!synth || typeof Utterance !== 'function') return null
+  return new Promise((resolve, reject) => {
+    synth.cancel()
+    const utter = new Utterance(text)
+    utter.lang = 'zh-CN'
+    utter.rate = Math.max(0.5, Math.min(2, rate))
+    const voices = synth.getVoices?.() || []
+    const zh = voices.find(v => /^zh(-|_)?cn/i.test(v.lang)) || voices.find(v => /^zh/i.test(v.lang))
+    if (zh) utter.voice = zh
+    let began = false
+    const onAbort = () => {
+      utter.onstart = utter.onend = utter.onerror = null
+      synth.cancel()
+      resolve()
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    utter.onstart = () => {
+      if (signal.aborted || began) return
+      began = true
+      started()
+    }
+    utter.onend = () => {
+      signal.removeEventListener('abort', onAbort)
+      if (!signal.aborted && !began) started()
+      resolve()
+    }
+    utter.onerror = event => {
+      signal.removeEventListener('abort', onAbort)
+      if (signal.aborted || event?.error === 'canceled' || event?.error === 'interrupted') resolve()
+      else reject(new Error(event?.error || 'speechSynthesis failed'))
+    }
+    synth.speak(utter)
+  })
+}
+
 export async function speak(text, rate, started, ended, { speaker = 'Vivian', emotion, instruction } = {}) {
   silence()
   const { signal } = playback = new AbortController()
@@ -126,8 +164,13 @@ export async function speak(text, rate, started, ended, { speaker = 'Vivian', em
     if (!next && !signal.aborted) {
       if (speaker !== 'system') notice = '情感语音暂不可用，本次已改用系统朗读'
       const pace = emotion === 'calm' || emotion === 'gentle' ? .9 : 1
-      const response = await post('voice', { text, rate: rate * pace }, signal)
-      schedule(await output.decodeAudioData(await response.arrayBuffer()))
+      const browserSpeech = speakBrowser(text, rate * pace, signal, started)
+      if (browserSpeech) {
+        await browserSpeech
+      } else {
+        const response = await post('voice', { text, rate: rate * pace }, signal)
+        schedule(await output.decodeAudioData(await response.arrayBuffer()))
+      }
     }
   } catch {
     notice = '朗读失败，请检查本机中文语音包'

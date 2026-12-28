@@ -1,11 +1,16 @@
 import asyncio
 import json
 import logging
+import sys
 
 from companion import ROOT
 
 
-PYTHON = ROOT / ".models/memory-env/Scripts/python.exe"
+PYTHON = ROOT / (
+    ".models/memory-env/Scripts/python.exe"
+    if sys.platform == "win32"
+    else ".models/memory-env/bin/python"
+)
 MODEL = ROOT / ".models/bge-small-zh/model.safetensors"
 
 

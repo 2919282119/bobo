@@ -161,3 +161,37 @@ test('短时欠载不产生错误的结束事件，补来的音频从当前播�
   s.sources[1].onended()
   assert.equal(s.ended.mock.callCount(), 1)
 })
+
+test('浏览器支持 speechSynthesis 时系统朗读不请求 /api/voice 且可被取消', async t => {
+  const s = setup(t)
+  let current
+  const synth = {
+    cancel: t.mock.fn(),
+    getVoices: () => [{ lang: 'zh-CN', name: 'Huihui' }],
+    speak(utter) {
+      current = utter
+      queueMicrotask(() => utter.onstart?.())
+    }
+  }
+  class FakeUtterance {
+    constructor(text) { this.text = text }
+  }
+  globalThis.speechSynthesis = synth
+  globalThis.SpeechSynthesisUtterance = FakeUtterance
+  t.after(() => {
+    delete globalThis.speechSynthesis
+    delete globalThis.SpeechSynthesisUtterance
+  })
+
+  const speaking = s.say({ speaker: 'system', emotion: 'gentle' })
+  await setImmediate()
+  assert.equal(s.requests.length, 0)
+  assert.equal(current.text, '我在听')
+  assert.equal(current.lang, 'zh-CN')
+  assert.equal(current.rate, .9)
+  assert.equal(s.started.mock.callCount(), 1)
+  silence()
+  assert.ok(synth.cancel.mock.callCount() >= 2)
+  await speaking
+  assert.equal(s.ended.mock.callCount(), 0)
+})

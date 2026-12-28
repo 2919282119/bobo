@@ -89,7 +89,10 @@ async def voice(request):
     text = data.get("text")
     if not isinstance(text, str) or not 0 < len(text) <= 1000:
         raise web.HTTPBadRequest()
-    wav = await asyncio.to_thread(synthesize, text, data.get("rate", 1.0))
+    try:
+        wav = await asyncio.to_thread(synthesize, text, data.get("rate", 1.0))
+    except (ImportError, NotImplementedError):
+        raise web.HTTPServiceUnavailable()
     return web.Response(body=wav, content_type="audio/wav")
 
 
@@ -179,7 +182,9 @@ async def listen(request):
     try:
         await send({"type": "ready"})
         async for msg in ws:
-            if msg.type == WSMsgType.BINARY and len(msg.data) == 2048:
+            if msg.type == WSMsgType.BINARY and len(msg.data) == 1024:
+                await feed(np.frombuffer(msg.data, dtype="<i2").astype(np.float32) / 32768.0)
+            elif msg.type == WSMsgType.BINARY and len(msg.data) == 2048:
                 await feed(np.frombuffer(msg.data, dtype="<f4").copy())
             elif msg.type == WSMsgType.TEXT and msg.data == "finish":
                 for _ in range(38):

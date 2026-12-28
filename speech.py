@@ -1,3 +1,4 @@
+import os
 import re
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, wait
@@ -6,7 +7,29 @@ from pathlib import Path
 import numpy as np
 
 
-MODEL_CACHE = Path.home() / ".cache/modelscope/models"
+def _model_cache():
+    env = os.environ.get("MODELSCOPE_CACHE")
+    if env:
+        base = Path(env)
+        return base / "models" if (base / "models").is_dir() else base
+    return Path.home() / ".cache/modelscope/models"
+
+
+MODEL_CACHE = _model_cache()
+
+
+def _resolve_model(name):
+    cache = _model_cache()
+    candidates = [
+        cache / f"iic--{name}" / "snapshots/master",
+        cache / "iic" / name,
+        cache / "models" / "iic" / name,
+        Path(__file__).resolve().parent / ".models" / name,
+    ]
+    for path in candidates:
+        if (path / "model.pt").is_file():
+            return path
+    raise FileNotFoundError(f"找不到本地语音模型：{candidates[0]}")
 
 
 class Speech:
@@ -19,9 +42,7 @@ class Speech:
         self.device = "cuda:0" if torch.cuda.is_available() else "cpu"
 
         def load(name):
-            path = MODEL_CACHE / f"iic--{name}" / "snapshots/master"
-            if not (path / "model.pt").is_file():
-                raise FileNotFoundError(f"找不到本地语音模型：{path}")
+            path = _resolve_model(name)
             return AutoModel(
                 model=str(path), device=self.device, disable_update=True,
                 disable_pbar=True, log_level="WARNING"

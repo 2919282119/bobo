@@ -145,6 +145,33 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.generate.assert_not_awaited()
         self.vision.describe.assert_not_called()
 
+    async def test_listen_accepts_int16_frames(self):
+        received = []
+
+        def feed(frame):
+            received.append(frame)
+            if len(received) == 1:
+                return "start"
+            return frame
+
+        self.vad.feed.side_effect = feed
+        self.speech.recognize.return_value = ("你好", {})
+        async with self.client.ws_connect("/api/listen") as ws:
+            await ws.receive_json(timeout=2)
+            await ws.send_bytes(np.full(512, -32768, dtype="<i2").tobytes())
+            self.assertEqual(await ws.receive_json(timeout=2), {"type": "start"})
+            await ws.send_bytes(np.full(512, 16384, dtype="<i2").tobytes())
+            self.assertEqual(await ws.receive_json(timeout=2), {"type": "end"})
+            await ws.send_str("finish")
+            self.assertEqual(await ws.receive_json(timeout=2), {"type": "text", "text": "你好", "scores": {}})
+        self.assertAlmostEqual(float(received[0][0]), -1.0, places=4)
+        self.assertAlmostEqual(float(received[1][0]), 0.5, places=4)
+
+    async def test_voice_returns_503_without_sapi(self):
+        with patch.object(server, "synthesize", side_effect=ImportError("no win32com")):
+            response = await self.client.post("/api/voice", json={"text": "你好"})
+            self.assertEqual(response.status, 503)
+
     async def test_voice_and_look_stay_local(self):
         with patch.object(server, "synthesize", return_value=b"RIFF") as synthesize:
             response = await self.client.post("/api/voice", json={"text": "你好", "rate": 0.9})

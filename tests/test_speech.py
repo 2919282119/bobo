@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from speech import MODEL_CACHE, Segmenter, Speech
+from speech import Segmenter, Speech, _resolve_model
 
 
 class SegmenterTest(unittest.TestCase):
@@ -37,8 +37,11 @@ class SegmenterTest(unittest.TestCase):
 
 class LocalSpeechTest(unittest.TestCase):
     def test_chinese_sample(self):
-        sample = MODEL_CACHE / "iic--SenseVoiceSmall/snapshots/master/example/zh.mp3"
-        if not sample.is_file():
+        try:
+            sample = _resolve_model("SenseVoiceSmall") / "example/zh.mp3"
+        except FileNotFoundError:
+            sample = None
+        if sample is None or not sample.is_file():
             self.skipTest("本机没有 SenseVoice 中文样音")
 
         import soundfile as sf
