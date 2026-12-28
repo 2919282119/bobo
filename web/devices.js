@@ -6,11 +6,22 @@ export async function post(path, data, signal) {
   return response
 }
 
-let output, playback, currentSpeech = null
+let output, playback, currentSpeech = null, pauseTimer = null
 
 export function enableAudio() {
   output ??= new AudioContext()
   if (output.state === 'suspended') output.resume()
+}
+
+export function pauseSpeech(ms = 500) {
+  if (!output || !playback || output.state !== 'running') return false
+  clearTimeout(pauseTimer)
+  output.suspend?.()
+  pauseTimer = setTimeout(() => {
+    pauseTimer = null
+    if (playback && output?.state === 'suspended') output.resume?.()
+  }, ms)
+  return true
 }
 
 export function interruptProgress(now = Date.now()) {
@@ -25,6 +36,9 @@ export function interruptProgress(now = Date.now()) {
 }
 
 export function silence() {
+  clearTimeout(pauseTimer)
+  pauseTimer = null
+  if (output?.state === 'suspended') output.resume?.()
   playback?.abort()
   playback = null
   currentSpeech = null
@@ -201,7 +215,7 @@ export async function speak(text, rate, started, ended, { speaker = 'Vivian', em
   finish()
 }
 
-export function microphone(onEvent, onClose) {
+export function microphone(onEvent, onClose, onRms) {
   const ws = new WebSocket('ws://' + location.host + '/api/listen')
   const context = new AudioContext({ sampleRate: 16000 })
   let stream, ready = false, listening = false, closing = false, error = ''
@@ -212,6 +226,15 @@ export function microphone(onEvent, onClose) {
     const capture = new AudioWorkletNode(context, 'capture')
     input.connect(capture).connect(context.destination)
     capture.port.onmessage = ({ data }) => {
+      if (onRms && data instanceof ArrayBuffer && data.byteLength === 1024) {
+        const samples = new Int16Array(data)
+        let energy = 0
+        for (let i = 0; i < samples.length; i++) {
+          const s = samples[i] / 32768
+          energy += s * s
+        }
+        onRms(Math.sqrt(energy / samples.length))
+      }
       if (!closing && ws.readyState === WebSocket.OPEN) ws.send(data)
     }
     listening = true

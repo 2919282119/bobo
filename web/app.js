@@ -2,9 +2,10 @@ import { Turns } from './turns.mjs'
 import { Behavior } from './behavior.mjs'
 import { Agent, currentMood } from './agent.mjs'
 import { FaceController } from './face.mjs'
+import { EventBus, EventDetector } from './events.mjs'
 import { recall, remember } from './memory.mjs'
 import { camera, isVisualQuestion } from './camera.js'
-import { post, microphone, enableAudio, speak, silence, interruptProgress } from './devices.js'
+import { post, microphone, enableAudio, speak, silence, pauseSpeech, interruptProgress } from './devices.js'
 
 const $ = id => document.getElementById(id)
 const stage = $('stage')
@@ -22,10 +23,21 @@ const agent = new Agent(
   settings.remember && journal.relationship
 )
 const behavior = new Behavior()
+const events = new EventBus()
+const detector = new EventDetector(events)
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const faceUI = new FaceController(document.querySelector('#robot .face'), { reducedMotion: motion.matches })
 faceUI.getEmotions = now => agent.currentEmotions(now)
 faceUI.start()
+for (const type of ['loud_sound', 'pet', 'pet_shy', 'poke', 'approach']) {
+  events.on(type, event => behavior.handleReflex(event, {
+    faceUI,
+    agent,
+    pauseSpeech,
+    traits: agent.traits,
+    speaking: voiceState === 'playing'
+  }))
+}
 fetch('/api/persona').then(r => r.ok ? r.json() : null).then(p => {
   if (p?.traits) agent.traits = p.traits
 }).catch(() => {})
@@ -260,7 +272,13 @@ function trackFace(target, status) {
   }
 }
 $('robot').onpointermove = event => {
-  if (!cam && !motion.matches) lookAt(event.clientX / innerWidth, event.clientY / innerHeight)
+  const nx = event.clientX / innerWidth
+  const ny = event.clientY / innerHeight
+  if (!cam && !motion.matches) lookAt(nx, ny)
+  detector.feedPointerMove(nx, ny)
+}
+$('robot').ondblclick = event => {
+  detector.feedPoke(event.clientX / innerWidth, event.clientY / innerHeight)
 }
 $('robot').onpointerleave = () => { if (!cam) { stage.style.setProperty('--gx', '0px'); stage.style.setProperty('--gy', '0px'); faceUI.setGaze(null, false) } }
 
@@ -313,6 +331,8 @@ $('mic').onclick = () => {
     if (error) toast(error)
     if (!turns.pending.length && !voiceState && $('sentence').textContent === '我在听，慢慢说。') bubble(welcome)
     update()
+  }, rms => {
+    if (stopMic === stop) detector.feedAudioRms(rms)
   })
   stopMic = stop
   update()
