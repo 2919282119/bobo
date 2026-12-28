@@ -16,7 +16,7 @@ export const EMOTION_HALF_LIFE_SEC = {
 
 export function currentEmotions(previous, now = Date.now()) {
   if (!previous || !previous.values) return { values: {}, time: now }
-  const seconds = Math.max(0, now - (previous.time || now)) / 1000
+  const seconds = Math.max(0, now - (previous.time ?? now)) / 1000
   const values = {}
   for (const [key, val] of Object.entries(previous.values)) {
     const hl = EMOTION_HALF_LIFE_SEC[key]
@@ -104,7 +104,7 @@ export function updateRelationship(previous, feedbackLast = 'neutral', now = Dat
   const base = previous && typeof previous.affection === 'number'
     ? previous
     : { affection: 20, stage: 'acquainted', lastVisit: now }
-  const daysAway = Math.max(0, (now - (base.lastVisit || now)) / 86400000)
+  const daysAway = Math.max(0, (now - (base.lastVisit ?? now)) / 86400000)
   const decay = daysAway > 3 ? Math.min(base.affection - 15, (daysAway - 3) * 0.5) : 0
   const delta = feedbackLast === 'positive' ? 1.5 : feedbackLast === 'negative' ? -2 : 0.4
   const clampedDelta = Math.max(-2, Math.min(2, delta))
