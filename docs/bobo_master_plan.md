@@ -23,28 +23,56 @@
 
 **真人感来自五件事：一直在动（微行为）、对刺激有即时反应（反射）、有自己的状态和理由（内在）、自然的对话节奏（轮次）、记得你并惦记你（关系）。** 本方案围绕这五点组织。像真人靠的是行为，不是长相。
 
-## 1. 总体架构：浏览器（身体 + 大脑）/ 服务器（模型）/ DeepSeek（思考）
+## 1. 总体架构：逻辑五模块 × 物理三端
 
 > [!IMPORTANT]
-> 已确认方案 A：**思考全部交给 DeepSeek API**。情绪、驱力、仲裁、记忆这些状态和规则留在浏览器，在现有 `agent.mjs`、`behavior.mjs`、`memory.mjs` 基础上扩展。服务器只做模型推理，同时代转 DeepSeek 请求，让密钥留在服务器端。
+> 已确认方案 A：**思考全部交给 DeepSeek API**。状态、事件队列、驱力、仲裁和记忆留在浏览器，在现有 `agent.mjs`、`behavior.mjs`、`memory.mjs` 基础上扩展；服务器只做无状态模型推理与 DeepSeek 代转（密钥留在服务器端）。
+
+### 1.1 逻辑五模块（数据流视图）
+
+按职责拆成五个解耦模块，并保留一条**反射/微行为直通旁路**（不经过大模型，保证 <150 ms 响应）：
+
+```mermaid
+flowchart LR
+  P["1. 感知模块<br/>摄像头 / 麦克风 / 鼠标<br/>MediaPipe + VLM + ASR/SER/AED"] --> W["2. 世界状态 + 自身状态<br/>WorldState（人/物/变化）<br/>SelfState（人格/情绪/驱力/记忆）"]
+  P --> E["3. 事件检测模块<br/>异步事件队列（时间窗口聚合）<br/>持续皱眉 / 叹气 / 揉眼 / 抚摸 / 离开"]
+  W --> E
+  E -->|"快速刺激"| R["反射与微行为旁路 <150ms<br/>受惊 / 害羞 / 停播 / 眨眼 / 视线"]
+  E -->|"重要事件 / 周期观察"| C["4. 认知决策模块<br/>预筛 → DeepSeek（对话 / 独白）<br/>单次输出 actions[] 行为原语"]
+  W --> C
+  C -->|"高层动作"| A["5. 行为执行与仲裁模块<br/>行为原语执行器 + 四层叠加仲裁<br/>speak / express / gesture / gaze / observe_closely / rest"]
+  R --> A
+  A -.->|"observe_closely 主动调节感知"| P
+```
+
+| 逻辑模块 | 职责 | 物理落点（方案 A） |
+| --- | --- | --- |
+| **1. 感知模块** | 持续采集音视频与鼠标；本地 30 fps 面部/视线追踪与音量突变；云端按事件做 VLM 深度理解、ASR/SER、声音事件分类 | 浏览器（采集、Face Landmarker、帧差）+ 服务器（VLM、ASR/SER、AED、计数） |
+| **2. 世界与自身状态** | 内存维护实时 `WorldState`（用户活动、情绪线索、物体、近期变化），以及独立的自身状态（人格、VA 心境、离散情绪、驱力、关系、记忆） | 浏览器 JS（`world.mjs`、`agent.mjs`、`memory.mjs`），持久化到 localStorage |
+| **3. 事件检测模块** | 异步事件队列（浏览器 EventBus），把连续信号聚合成离散 `Event`——特别是**时间窗口类事件**（如持续皱眉 > 5 s、突然叹气、揉眼 3 次、抚摸持续、离开超时、作息偏离） | 浏览器 JS（`events.mjs`）；不放在 Python asyncio，避免每帧过隧道 |
+| **4. 认知决策模块** | 接收重要事件或周期观察信号，先做规则预筛（忙/冷却/免打扰/预算），再把世界状态、自身状态、记忆、人格和可用行为清单交给 DeepSeek，自主决定下一步（包括什么都不做） | 浏览器决策编排 + 服务器 `/api/chat`、`/api/think` 代转 DeepSeek |
+| **5. 行为执行与仲裁** | 把 Bobo 的能力封装为统一**行为原语**（类似 Tool Calling，但用单次结构化 `actions[]` 避免多轮往返延迟），与反射/微行为旁路通过四层叠加仲裁后驱动渲染、语音和感知调节 | 浏览器 JS（`behavior.mjs` + 参数化渲染器 + 播放器）+ 服务器 TTS |
+
+### 1.2 物理分布（部署视图）
 
 ```mermaid
 flowchart TB
   subgraph Laptop["笔记本：只有浏览器 + SSH 隧道"]
-    subgraph Body["身体（浏览器）"]
+    subgraph Body["身体（感知前端 / 反射 / 行为执行）"]
       SENS["感官<br/>麦克风 / 摄像头 / 鼠标"]
       REFLEX["反射层 <150ms<br/>巨响受惊 / 抚摸 / 戳 / 有人出现"]
       FACEL["Face Landmarker WASM<br/>视线、对视、表情模仿"]
       RENDER["参数化脸部渲染器<br/>情绪层 + 活动层 + 微行为层 + 反射层"]
       AUDIO["音频播放 / 嘴型"]
     end
-    subgraph Mind["大脑（浏览器 JS 模块）"]
+    subgraph Mind["大脑（状态 / 事件队列 / 决策编排 / 仲裁）"]
       PER["人格档案"]
       EMO["情绪与关系状态"]
       DRIVE["内在驱力<br/>社交欲 / 好奇 / 精力 / 担心"]
-      WORLD["世界状态 + 事件"]
+      WORLD["世界状态 WorldState"]
+      EVT["事件检测与异步队列"]
       MEM["记忆 localStorage<br/>近期 / 偏好 / 情景 / 内心想法"]
-      ARB["行为仲裁"]
+      ARB["行为执行器与仲裁"]
     end
   end
   subgraph Server["租用 GPU 服务器：Bobo Core（只做推理）"]
@@ -62,9 +90,8 @@ flowchart TB
   PROXY --> DS
 ```
 
-- **身体（浏览器）**：负责感知、反射和渲染。只保留必须在 100 ms 内完成的事，以及两个很小的 WASM 模块（Face Landmarker、音量突变检测）。这两个不在原来的模型列表里，放在浏览器是为了不让视线和惊吓反应多绕一圈网络。
-- **大脑（浏览器 JS 模块）**：在现有 `agent.mjs`、`behavior.mjs`、`memory.mjs` 上扩展，统一维护情绪、驱力、世界状态、记忆和仲裁。她只在页面打开时「醒着」；关闭期间的变化在下次打开时按时间差补算。
-- **服务器 Bobo Core**：原有本地模型全部迁移，再加 VLM 和声音事件分类。它是无状态的推理服务，外加一个 DeepSeek 代转（密钥只放在服务器端）。
+- **为什么不用标准多轮 Function Calling**：标准 Tool Calling 要「模型输出 tool_call → 执行 → 回传结果 → 模型再说话」两次往返，延迟翻倍且破坏 P7 的流式首句合成。改用**单次结构化 `actions[]` 契约**；只有真正需要先看再说的工具（如 `observe_closely` 补拍高清图），才触发二次请求。
+- **为什么事件队列放浏览器而不是 Python asyncio**：MediaPipe 追踪、音量突变、鼠标抚摸都在浏览器产生，放浏览器避免 30 fps 信号过 SSH 隧道；事件协议保持纯 JSON，未来若迁回服务端可直接复用。
 - **通信**：沿用现有接口形式（`/api/chat`、`/api/listen` WebSocket、`/api/stream` 等），新增 `/api/scene`（关键帧理解）和 `/api/think`（内心独白）。
 
 ## 2. 部署方案
@@ -316,31 +343,64 @@ LLM 回复字段新增 `bobo_emotion: {"type": "shy", "intensity": 0.6, "reason"
 | 精力 `energy` | 白天、刚互动完 | 深夜、长时间空闲（按本机时间） | 犯困、哈欠、打盹 |
 | 担心 `concern` | 你情绪低落、深夜还在、长时间揉眼或低头 | 你回应了她的关心 | 轻声关心、劝你休息 |
 
-### 8.2 思考循环（事件驱动，不轮询模型）
+### 8.2 事件检测、思考循环与行为原语
+
+**事件检测模块（`web/events.mjs`）** 维护一条异步事件队列，将连续传感器流聚合成离散 `Event`，供反射旁路和思考循环消费：
+
+| 事件类型 | 触发条件（含时间窗口） | 优先级 / 去向 |
+| --- | --- | --- |
+| `loud_sound`、`pet`、`poke`、`approach` | 瞬时刺激 | 反射旁路（<150 ms）+ 写入情绪余波 |
+| `user_arrived`、`user_left`、`stranger_seen` | 在场状态或人脸身份变化 | 思考循环（高） |
+| `prolonged_frown`、`frequent_eye_rub`、`sigh_detected` | 持续皱眉 > 5 s、10 分钟内揉眼 ≥ 3 次、声音事件检出叹气 | 思考循环（中） |
+| `scene_changed`、`new_object` | VLM 报告显著变化 | 思考循环（中） |
+| `drive_threshold`、`followup_due`、`periodic_check` | 驱力越界、惦记到期、周期性观察计时 | 思考循环（低，严格受预筛和预算限制） |
 
 ```mermaid
 sequenceDiagram
-  participant W as WorldState / 驱力
-  participant M as 大脑模块（浏览器）
+  participant E as 事件检测队列
+  participant M as 认知编排（浏览器）
   participant S as 服务器 /api/think
   participant L as DeepSeek
-  participant B as 渲染器
-  W->>M: 事件（你戴上耳机 / 已经 01:30 / 社交欲达到阈值）
+  participant A as 行为执行器
+  E->>M: Event（持续皱眉 6s / 突然叹气 / 已经 01:30 / 周期观察）
   M->>M: 预筛：你在忙吗？冷却中吗？刚被说过别打扰？预算够吗？
   alt 不值得想
-    M->>B: 可选：只做表情（偷看、哈欠）
+    M->>A: 可选：直接发轻量原语（偷看、哈欠）
   else 值得想
-    M->>S: 人格 + 状态 + 事件 + 近期记忆
-    S->>L: 内心独白请求
-    L-->>S: JSON
-    S-->>M: {thought, action: speak/express/silent, text, emotion}
+    M->>S: 人格 + WorldState + SelfState + Event + 可用行为清单 + 记忆
+    S->>L: 认知决策请求
+    L-->>S: JSON {thought, actions[]}
+    S-->>M: 返回决策
     M->>M: 记录 thought 到内心记忆
-    M->>B: speak 或 express 或 什么都不做
+    M->>A: 执行 actions[]（或 stay_silent）
   end
 ```
 
-- **内心独白输出示例**：`{"thought": "他都揉了三次眼睛了，还在敲代码……", "action": "speak", "text": "已经一点半了诶，眼睛不酸吗？", "emotion": {"type": "worry", "intensity": 0.5}}`
-- **内心记忆**：保存最近的想法，她可以在之后的对话里引用（「刚才看你一直揉眼睛，就有点担心」）。
+**行为执行器原语清单**（大模型通过 `actions[]` 组合调用，类似 Tool Calling）：
+
+| 原语 | 参数 | 效果 |
+| --- | --- | --- |
+| `speak` | `text`, `emotion`, `instruction`, `length` | 说话并同步表情和语气 |
+| `express` | `emotion`, `intensity` | 只改变情绪表情，不开口 |
+| `gesture` | `type`: `nod` / `tilt` / `wink` / `look_away` / `yawn` | 执行一次非语言动作 |
+| `gaze` | `target`: `user` / `away` / `up` / `down` | 主动调整视线方向 |
+| `observe_closely` | `reason` | **反向调节感知**：立刻拍一帧高清图送 VLM，或临时缩短观察间隔（如察觉你拿了新东西） |
+| `remember_followup` | `topic`, `when` | 记入惦记清单，到期后再触发事件 |
+| `rest` | `mode`: `drowsy` / `nap` | 主动进入犯困或打盹休眠状态 |
+| `stay_silent` | `reason` | 明确选择什么都不做（不打扰） |
+
+- **决策输出示例**：
+  ```json
+  {
+    "thought": "他皱眉好几秒又叹了口气，像是在卡壳……先轻声关心一下，别追问太多。",
+    "actions": [
+      {"tool": "express", "emotion": "worry", "intensity": 0.5},
+      {"tool": "gesture", "type": "tilt"},
+      {"tool": "speak", "text": "卡壳了吗？要不要先喝口水歇两分钟。", "emotion": "gentle", "length": "short"}
+    ]
+  }
+  ```
+- **内心记忆**：保存最近的 `thought`，她可以在之后的对话里引用（「刚才看你一直揉眼睛，就有点担心」）。
 - **预算与节制**：每小时最多约 12 次独白请求、每次主动开口后冷却至少 3 分钟，并沿用现有的反馈分数和「别打扰我」规则。大多数事件只产生表情，不调用模型。
 - **生命周期**：页面打开时她才「醒着」。关闭前状态写入 localStorage，下次打开按经过的时间补算驱力（例如「你昨天没来，有点想你」）。
 - **定时器**：页面隐藏时浏览器会降低定时器频率，所以驱力按真实时间差计算，不靠 tick 累加。
