@@ -69,23 +69,10 @@ nav { gap: 12px }
 }
 #robot .face { width: min(100vw, 170dvh); height: 100%; pointer-events: none; transition: transform .35s }
 .open .face { transform: translateY(-9%) scale(.72) }
-.eyes, .brow, .laugh, .smile, .mouth { filter: drop-shadow(0 0 9px #ab68ff55) }
-.eyes, .brow, .smile { transition: transform .32s ease-in-out }
-.look { transform: translate(var(--gx, 0px), var(--gy, 0px)); transition: transform .18s ease-out }
-.laugh, .mouth, [data-face="joy"] .eyes, [data-state="talk"] .smile { display: none }
-[data-face="joy"] .laugh { display: block }
-[data-face="joy"] .brow { transform: translateY(16px) }
-[data-face="gentle"] .smile { transform: scale(.78, .65) }
-[data-face="gentle"] .eyes { transform: scaleY(.85) }
-[data-face="calm"] .eyes { transform: scaleY(.67) }
-[data-face="calm"] .brow { transform: translateY(28px) }
-[data-state="talk"] .mouth { display: block; transform: scaleY(var(--mouth, .6)) }
-[data-state="think"]:not(.tracking) .look { transform: translate(27px,-18px) }
-.tracking[data-face="joy"] .eyes { display: block; transform: scaleY(.8) }
-.tracking[data-face="joy"] .laugh { display: none }
+.eyes, .brow, .laugh, .smile, .mouth, .fx-sparkle, .fx-sweat { filter: drop-shadow(0 0 9px #ab68ff55) }
+.laugh, .mouth { display: none }
 #gazeStatus { display: block; color: white; text-align: center; font-size: 12px; padding: 3px }
 #preview #cameraStatus { bottom: 28px }
-[data-state="listen"] .brow { transform: translateY(-12px) }
 .controls {
   position: absolute; width: min(660px, 92vw); bottom: max(12px, env(safe-area-inset-bottom));
   left: 50%; transform: translateX(-50%); flex-direction: column; gap: clamp(12px, 2.3dvh, 24px);

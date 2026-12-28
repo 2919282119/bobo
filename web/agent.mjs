@@ -2,6 +2,43 @@
 const neutral = { v: 0, a: 0 }
 const resting = { v: .25, a: -.15 }
 
+export const EMOTION_HALF_LIFE_SEC = {
+  surprise: 12,
+  shy: 45,
+  curious: 60,
+  pout: 90,
+  joy: 120,
+  worry: 150,
+  sad: 180,
+  calm: 240,
+  sleepy: 300
+}
+
+export function currentEmotions(previous, now = Date.now()) {
+  if (!previous || !previous.values) return { values: {}, time: now }
+  const seconds = Math.max(0, now - (previous.time || now)) / 1000
+  const values = {}
+  for (const [key, val] of Object.entries(previous.values)) {
+    const hl = EMOTION_HALF_LIFE_SEC[key]
+    if (!hl || typeof val !== 'number') continue
+    const next = val * (2 ** (-seconds / hl))
+    if (next >= 0.02) values[key] = Math.round(next * 1000) / 1000
+  }
+  return { values, time: now }
+}
+
+export function applyEmotion(previous, type, intensity = 0.5, now = Date.now(), traits = null) {
+  const state = currentEmotions(previous, now)
+  if (!EMOTION_HALF_LIFE_SEC[type]) return state
+  const scale = traits && typeof traits.neuroticism === 'number'
+    ? 0.85 + traits.neuroticism * 0.3
+    : 1
+  const target = Math.max(0, Math.min(1, intensity * scale))
+  const prev = state.values[type] || 0
+  state.values[type] = Math.round(Math.max(prev, target) * 1000) / 1000
+  return state
+}
+
 function blend(from, to, weight) {
   return {
     v: from.v + (to.v - from.v) * weight,
@@ -79,12 +116,18 @@ export class Agent {
   due = 0
   lastPrompt = -Infinity
 
-  constructor(mood, feedback, relationship) {
+  constructor(mood, feedback, relationship, traits) {
     this.mood = currentMood(mood)
     this.feedback = feedback || { last: 'neutral', score: 0 }
     this.relationship = relationship && typeof relationship.affection === 'number'
       ? { affection: relationship.affection, stage: relationshipStage(relationship.affection), lastVisit: relationship.lastVisit || Date.now() }
       : { affection: 20, stage: 'acquainted', lastVisit: Date.now() }
+    this.traits = traits || null
+    this.emotions = { values: {}, time: Date.now() }
+  }
+
+  currentEmotions(now = Date.now()) {
+    return currentEmotions(this.emotions, now).values
   }
 
   // 负反馈后给用户留出更多时间，后续明确的正反馈逐步恢复节奏。
@@ -101,7 +144,10 @@ export class Agent {
     const aligned = face === result.expression || face === result.speech?.emotion ||
       (face === 'gentle' && result.speech?.emotion === 'calm')
     const speech = aligned ? result.speech : undefined
-    return { text: result.response, face, speech }
+    const action = { text: result.response, face, speech }
+    if (result.bobo_emotion) action.emotion = result.bobo_emotion
+    if (result.gesture && result.gesture !== 'none') action.gesture = result.gesture
+    return action
   }
 
   dispatch(event, data = {}, now = Date.now()) {
@@ -110,8 +156,12 @@ export class Agent {
         this.mood = currentMood(null, now)
         this.feedback = { last: 'neutral', score: 0 }
         this.relationship = { affection: 20, stage: 'acquainted', lastVisit: now }
+        this.emotions = { values: {}, time: now }
         this.lastPrompt = -Infinity
         this.due = 0
+        break
+      case 'emotion':
+        this.emotions = applyEmotion(this.emotions, data.type, data.intensity ?? 0.5, now, this.traits)
         break
       case 'interrupt':
         this.due = 0
@@ -132,6 +182,14 @@ export class Agent {
         const score = Math.max(-3, Math.min(3, this.feedback.score + change))
         this.feedback = { last, score }
         this.relationship = updateRelationship(this.relationship, last, now)
+        if (result.bobo_emotion?.type) {
+          this.emotions = applyEmotion(this.emotions, result.bobo_emotion.type, result.bobo_emotion.intensity ?? 0.6, now, this.traits)
+        } else {
+          const fallback = { joy: 'joy', calm: 'calm', gentle: 'calm' }[result.expression]
+          this.emotions = fallback
+            ? applyEmotion(this.emotions, fallback, 0.4, now, this.traits)
+            : currentEmotions(this.emotions, now)
+        }
         const quiet = /安静|晚安|再见|不想再?聊|(?:让我|想)一个人[待呆静]/.test(text) ||
           /(?:别|不要|不用|不必)再?(?:说|打扰|聊|主动|回复|回我|问|追问|关心)/.test(text)
         const cooling = now - this.lastPrompt < 300000 - Math.min(score, 0) * 120000

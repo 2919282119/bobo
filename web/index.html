@@ -64,37 +64,54 @@
               <circle cx="48" cy="43" r="9" fill="#fff5fb"/>
               <path d="M-43 27Q-41 45-29 46Q-42 49-43 65Q-46 49-57 46Q-45 44-43 27" fill="white"/>
             </g>
+            <radialGradient id="blushGrad">
+              <stop offset="0%" stop-color="#ff7eb8" stop-opacity=".85"/>
+              <stop offset="100%" stop-color="#ff7eb8" stop-opacity="0"/>
+            </radialGradient>
             <g id="browShape">
               <path d="M-102-120Q-38-168 59-130Q-32-151-102-120" fill="#e9bfff"/>
             </g>
           </defs>
-          <g transform="translate(278 255)">
-            <g class="brow"><use href="#browShape" transform="scale(1 1)"/></g>
-            <g class="eyes">
-              <g clip-path="url(#lid)">
-                <use href="#opening" fill="#493568"/>
-                <g class="look"><use href="#jewel"/></g>
+          <g class="head">
+            <ellipse class="blush" cx="185" cy="365" rx="68" ry="30" fill="url(#blushGrad)" opacity="0.08"/>
+            <ellipse class="blush" cx="815" cy="365" rx="68" ry="30" fill="url(#blushGrad)" opacity="0.08"/>
+            <g transform="translate(278 255)">
+              <g class="brow brow-l"><use href="#browShape" transform="scale(1 1)"/></g>
+              <g class="eyes eye-l">
+                <g clip-path="url(#lid)">
+                  <use href="#opening" fill="#493568"/>
+                  <g class="look"><g class="pupil"><use href="#jewel"/></g></g>
+                </g>
+                <use href="#outline" transform="scale(1 1)"/>
               </g>
-              <use href="#outline" transform="scale(1 1)"/>
+              <path class="laugh laugh-l" d="M-103 22Q0-100 103 22" stroke="url(#lash)" stroke-width="21" stroke-linecap="round"/>
             </g>
-            <path class="laugh" d="M-103 22Q0-100 103 22" stroke="url(#lash)" stroke-width="21" stroke-linecap="round"/>
-          </g>
-          <g transform="translate(722 255)">
-            <g class="brow"><use href="#browShape" transform="scale(-1 1)"/></g>
-            <g class="eyes">
-              <g clip-path="url(#lid)">
-                <use href="#opening" fill="#493568"/>
-                <g class="look"><use href="#jewel"/></g>
+            <g transform="translate(722 255)">
+              <g class="brow brow-r"><use href="#browShape" transform="scale(-1 1)"/></g>
+              <g class="eyes eye-r">
+                <g clip-path="url(#lid)">
+                  <use href="#opening" fill="#493568"/>
+                  <g class="look"><g class="pupil"><use href="#jewel"/></g></g>
+                </g>
+                <use href="#outline" transform="scale(-1 1)"/>
               </g>
-              <use href="#outline" transform="scale(-1 1)"/>
+              <path class="laugh laugh-r" d="M-103 22Q0-100 103 22" stroke="url(#lash)" stroke-width="21" stroke-linecap="round"/>
             </g>
-            <path class="laugh" d="M-103 22Q0-100 103 22" stroke="url(#lash)" stroke-width="21" stroke-linecap="round"/>
-          </g>
-          <g transform="translate(500 413)" stroke="#ffb7dc" stroke-linecap="round" stroke-width="10">
-            <path class="smile" d="M-54 0Q0 46 54 0"/>
-            <g class="mouth">
-              <path d="M-50 0Q0 14 50 0C42 80-42 80-50 0Z" fill="#632c58"/>
-              <path d="M-30 42Q0 18 30 42Q0 65-30 42" stroke="none" fill="#ff90bc"/>
+            <g transform="translate(500 413)" stroke="#ffb7dc" stroke-linecap="round" stroke-width="10">
+              <path class="smile" d="M-54 0Q0 46 54 0"/>
+              <g class="mouth">
+                <path d="M-50 0Q0 14 50 0C42 80-42 80-50 0Z" fill="#632c58"/>
+                <path d="M-30 42Q0 18 30 42Q0 65-30 42" stroke="none" fill="#ff90bc"/>
+              </g>
+            </g>
+            <g class="fx-sparkle" opacity="0" fill="#ffe69c">
+              <path d="M126 118 Q130 144 156 148 Q130 152 126 178 Q122 152 96 148 Q122 144 126 118Z"/>
+              <path d="M878 136 Q881 154 899 157 Q881 160 878 178 Q875 160 857 157 Q875 154 878 136Z"/>
+            </g>
+            <path class="fx-sweat" opacity="0" d="M842 122 C842 122 864 156 864 171 A22 22 0 1 1 820 171 C820 156 842 122 842 122Z" fill="#8ad8ff"/>
+            <g class="fx-zzz" opacity="0" fill="#c9b6ff" font-size="34" font-weight="700" font-family="sans-serif">
+              <text x="808" y="138">z</text>
+              <text x="838" y="108" font-size="44">Z</text>
             </g>
           </g>
         </svg>

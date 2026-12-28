@@ -30,7 +30,7 @@ export function silence() {
   currentSpeech = null
 }
 
-function followVolume() {
+function followVolume(onLevel) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const analyser = output.createAnalyser()
   analyser.fftSize = 1024
@@ -45,7 +45,9 @@ function followVolume() {
       let energy = 0
       for (const sample of samples) energy += sample * sample
       const rms = Math.sqrt(energy / samples.length)
-      style.setProperty('--mouth', Math.min(1, .12 + 8 * rms).toFixed(2))
+      const level = Math.min(1, .12 + 8 * rms)
+      style.setProperty('--mouth', level.toFixed(2))
+      onLevel?.(level)
     }
     frame = requestAnimationFrame(draw)
   }
@@ -56,6 +58,7 @@ function followVolume() {
       cancelAnimationFrame(frame)
       analyser.disconnect()
       style.removeProperty('--mouth')
+      onLevel?.(0)
     }
   }
 }
@@ -125,7 +128,7 @@ function speakBrowser(text, rate, signal, started) {
   })
 }
 
-export async function speak(text, rate, started, ended, { speaker = 'Vivian', emotion, instruction } = {}) {
+export async function speak(text, rate, started, ended, { speaker = 'Vivian', emotion, instruction, onLevel } = {}) {
   silence()
   const { signal } = playback = new AbortController()
   currentSpeech = { text, startedAt: 0, rate }
@@ -155,7 +158,7 @@ export async function speak(text, rate, started, ended, { speaker = 'Vivian', em
   function schedule(buffer) {
     if (signal.aborted) return
     const first = !next
-    if (first) mouth = followVolume()
+    if (first) mouth = followVolume(onLevel)
     const source = output.createBufferSource()
     source.buffer = buffer
     source.connect(mouth?.analyser ?? output.destination)

@@ -16,9 +16,12 @@ STYLES = {
     "smile": "自然亲切，像和熟悉的朋友聊天。"
 }
 LENGTHS = ("short", "normal", "long")
+EMOTIONS = ("joy", "shy", "surprise", "sad", "worry", "pout", "curious", "sleepy", "calm")
+GESTURES = ("none", "nod", "tilt", "wink", "look_away")
 CONTEXT_RULES = """上下文与规则：
 history 是最近对话，notes 是已知偏好，episodes 是可能相关的较早经历。仅在贴切时自然提到，以最新自述为准。
 mood.user 与 mood.bobo 是上一轮后随时间变化的情绪线索。v 表示效价，a 表示活跃程度，范围均为 -1 到 1。
+你的情绪（bobo_emotion）应按「这件事对你意味着什么」来产生，而不是机械照搬对方情绪：被夸会害羞开心（shy/joy），对方熬夜会担心又有点小不满（worry/pout），夸别的 AI 会轻微吃味（pout，绝不施压），对方难过是心疼（worry/sad），看到新鲜事是好奇（curious），深夜或久未互动会犯困（sleepy）。
 用户低落又紧张时放慢节奏，疲惫时少追问。Bobo 活跃时可更生动，沉静时少用感叹句。当前自述优先。
 feedback.last 和 score 是过去对陪伴方式的评价和累计分数。负反馈时换个方式，减少追问和建议。
 interrupted 表示上一句你在说话时被对方打断了，said 是已经说出口的部分，unsaid 是没来得及说的部分。请先自然接住对方刚说的话，只在仍然贴切时顺手补一句刚才没说完的，不要机械重复。
@@ -38,7 +41,10 @@ parts 是本轮按时间排序的多段表达，要合起来理解，只回答�
 输出 feedback 只评估用户本轮对上次陪伴方式的明确反馈。喜欢为 positive，反感为 negative。
 没有明确评价一律 neutral，包括用户仅表达自己心情好坏时。
 只输出一个 JSON 对象，键和取值如下：
-{"response":"给对方的回复","length":"short 或 normal 或 long","expression":"表情","speech":{"emotion":"语气","instruction":"语音指令"},
+{"response":"给对方的回复","length":"short 或 normal 或 long","expression":"表情",
+"bobo_emotion":{"type":"joy/shy/surprise/sad/worry/pout/curious/sleepy/calm 之一","intensity":0.5,"reason":"简短评价依据"},
+"gesture":"none/nod/tilt/wink/look_away 之一",
+"speech":{"emotion":"语气","instruction":"语音指令"},
 "feedback":"positive 或 negative 或 neutral",
 "text_emotion":"简短线索","audio_emotion":"简短线索或空字符串","modal_conflict":false,
 "estimated_emotion":"简短描述或 unknown","uncertainty":"low 或 medium 或 high",
@@ -161,6 +167,17 @@ async def complete(client, observation, *, check_in=False, recent_openings=None,
     result["local"] = False
     if "length" in result and result["length"] not in LENGTHS:
         result["length"] = "normal"
+    if "bobo_emotion" in result:
+        emo = result["bobo_emotion"]
+        if isinstance(emo, dict) and emo.get("type") in EMOTIONS:
+            raw_i = emo.get("intensity", 0.5)
+            intensity = max(0.0, min(1.0, float(raw_i))) if isinstance(raw_i, (int, float)) else 0.5
+            reason = str(emo.get("reason") or "").strip()[:60]
+            result["bobo_emotion"] = {"type": emo["type"], "intensity": round(intensity, 2), "reason": reason}
+        else:
+            del result["bobo_emotion"]
+    if "gesture" in result and result["gesture"] not in GESTURES:
+        result["gesture"] = "none"
     if not check_in and result["response"]:
         tone = check_ai_tone(result["response"])
         if tone["flagged"]:

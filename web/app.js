@@ -1,6 +1,7 @@
 import { Turns } from './turns.mjs'
 import { Behavior } from './behavior.mjs'
 import { Agent, currentMood } from './agent.mjs'
+import { FaceController } from './face.mjs'
 import { recall, remember } from './memory.mjs'
 import { camera, isVisualQuestion } from './camera.js'
 import { post, microphone, enableAudio, speak, silence, interruptProgress } from './devices.js'
@@ -21,6 +22,13 @@ const agent = new Agent(
   settings.remember && journal.relationship
 )
 const behavior = new Behavior()
+const motion = matchMedia('(prefers-reduced-motion: reduce)')
+const faceUI = new FaceController(document.querySelector('#robot .face'), { reducedMotion: motion.matches })
+faceUI.getEmotions = now => agent.currentEmotions(now)
+faceUI.start()
+fetch('/api/persona').then(r => r.ok ? r.json() : null).then(p => {
+  if (p?.traits) agent.traits = p.traits
+}).catch(() => {})
 let stopMic, cam, toastTimer, queuedClear
 let active = false, recording = false, offline = false
 let voiceState = '', voiceKind = ''
@@ -55,6 +63,7 @@ function update() {
   const thinking = waiting && !voiceParts.length
   const speaking = voiceState === 'playing'
   stage.dataset.state = recording ? 'listen' : thinking ? 'think' : speaking ? 'talk' : 'idle'
+  faceUI.setState(stage.dataset.state)
   $('status').textContent = recording ? '倾听中' : thinking ? '思考中' : speaking ? '说话中' : voiceState ? '合成中' :
     active ? '聆听中' : stopMic ? '连接中' : offline ? '本地模式' : '在线'
   $('status').classList.toggle('offline', offline)
@@ -77,7 +86,11 @@ function update() {
 }
 
 function voiceEnded(error) {
-  if (voiceKind === 'reply') agent.dispatch('activity')
+  faceUI.setMouth(0)
+  if (voiceKind === 'reply') {
+    faceUI.triggerBlink()
+    agent.dispatch('activity')
+  }
   if (error && voiceKind === 'preview') $('voiceHint').textContent = error
   else if (error) toast(error)
   voiceState = voiceKind = ''
@@ -102,7 +115,12 @@ function say({ text, face, speech }, kind = 'reply') {
   speak(text, settings.rate, () => {
     voiceState = 'playing'
     update()
-  }, voiceEnded, { speaker: settings.voice, emotion: speech?.emotion || face, instruction: speech?.instruction || '' })
+  }, voiceEnded, {
+    speaker: settings.voice,
+    emotion: speech?.emotion || face,
+    instruction: speech?.instruction || '',
+    onLevel: level => faceUI.setMouth(level)
+  })
 }
 
 function recentOpenings() {
@@ -159,6 +177,7 @@ function answer(parts, result) {
   journal.notes = remember(journal.notes, result.memory)
   saveJournal()
   if ($('panel').open && !$('journal').hidden) showJournal()
+  if (action.gesture) faceUI.triggerGesture(action.gesture)
   say(action)
 }
 
@@ -225,29 +244,25 @@ document.addEventListener('keydown', event => {
   }
 })
 
-const motion = matchMedia('(prefers-reduced-motion: reduce)')
 function lookAt(x = .5, y = .5) {
   stage.style.setProperty('--gx', Math.max(-39, Math.min(39, (x - .5) * 115)) + 'px')
   stage.style.setProperty('--gy', Math.max(-22, Math.min(22, (y - .5) * 60)) + 'px')
+  faceUI.setGaze([x, y], stage.classList.contains('tracking'))
 }
 function trackFace(target, status) {
   $('gazeStatus').textContent = status
   stage.classList.toggle('tracking', !!target)
-  lookAt(...(target || []))
+  if (target) lookAt(...target)
+  else {
+    stage.style.setProperty('--gx', '0px')
+    stage.style.setProperty('--gy', '0px')
+    faceUI.setGaze(null, false)
+  }
 }
 $('robot').onpointermove = event => {
   if (!cam && !motion.matches) lookAt(event.clientX / innerWidth, event.clientY / innerHeight)
 }
-$('robot').onpointerleave = () => { if (!cam) lookAt() }
-function blink() {
-  if (!motion.matches && !document.hidden) {
-    for (const eye of document.querySelectorAll('.eyes')) {
-      eye.animate([{ offset: .48, transform: 'scaleY(.045)' }], { duration: 165, easing: 'ease-in-out' })
-    }
-  }
-  setTimeout(blink, 2400 + Math.random() * 4200)
-}
-setTimeout(blink, 3100)
+$('robot').onpointerleave = () => { if (!cam) { stage.style.setProperty('--gx', '0px'); stage.style.setProperty('--gy', '0px'); faceUI.setGaze(null, false) } }
 
 $('hello').onclick = () => {
   if (turns.pending.length) return
@@ -322,7 +337,10 @@ function busy() {
 
 function onGesture(visual) {
   const action = agent.dispatch('gesture', { visual, busy: busy() })
-  if (action) behavior.gesture(stage, action.face)
+  if (action) {
+    behavior.gesture(stage, action.face)
+    agent.dispatch('emotion', { type: action.face === 'joy' ? 'joy' : 'calm', intensity: 0.55 })
+  }
 }
 
 $('cameraBtn').onclick = () => {

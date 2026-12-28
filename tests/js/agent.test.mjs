@@ -152,3 +152,26 @@ test('关系亲密度随互动缓慢变化、有边界且清空时重置', () =>
   assert.equal(agent.relationship.affection, 20)
   assert.equal(agent.relationship.stage, 'acquainted')
 })
+
+test('离散情绪随时间指数衰减，高敏感人格放大波动，支持直接注入余波', () => {
+  const agent = new Agent(null, null, null, { neuroticism: 0.9 })
+  const action = agent.dispatch('answer', {
+    ...turn,
+    result: {
+      response: '才没有脸红呢。',
+      expression: 'smile',
+      bobo_emotion: { type: 'shy', intensity: 0.7, reason: '被夸了' },
+      gesture: 'tilt'
+    }
+  }, 0)
+  assert.equal(action.emotion.type, 'shy')
+  assert.equal(action.gesture, 'tilt')
+  const t0 = agent.currentEmotions(0)
+  assert.ok(t0.shy > 0.7)
+  const t45 = agent.currentEmotions(45000)
+  assert.ok(Math.abs(t45.shy - t0.shy / 2) < 0.01)
+
+  agent.dispatch('emotion', { type: 'surprise', intensity: 0.8 }, 50000)
+  assert.ok(agent.currentEmotions(50000).surprise > 0.7)
+  assert.equal(agent.currentEmotions(300000).surprise, undefined)
+})

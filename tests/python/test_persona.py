@@ -53,6 +53,8 @@ class PersonaTest(unittest.IsolatedAsyncioTestCase):
             "response": "听起来你今天很累，我理解你的感受。",
             "length": "short",
             "expression": "gentle",
+            "bobo_emotion": {"type": "worry", "intensity": 0.65, "reason": "对方太累了"},
+            "gesture": "nod",
         })
         client.chat.completions.create = AsyncMock(return_value=Mock(choices=[choice]))
         data = {
@@ -64,6 +66,8 @@ class PersonaTest(unittest.IsolatedAsyncioTestCase):
         }
         result = await respond(client, data)
         self.assertEqual(result["length"], "short")
+        self.assertEqual(result["bobo_emotion"], {"type": "worry", "intensity": 0.65, "reason": "对方太累了"})
+        self.assertEqual(result["gesture"], "nod")
         self.assertTrue(result["ai_tone_flagged"])
 
         system, user = client.chat.completions.create.await_args.kwargs["messages"]
