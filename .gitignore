@@ -6,4 +6,4 @@ __pycache__/
 .venv/
 .models/
 node_modules/
-tests/*.png
+tests/browser/screenshots/

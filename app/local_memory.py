@@ -3,7 +3,7 @@ import json
 import logging
 import sys
 
-from companion import ROOT
+from .companion import ROOT
 
 
 PYTHON = ROOT / (
@@ -24,7 +24,7 @@ class LocalMemory:
             return
         try:
             self.child = await asyncio.create_subprocess_exec(
-                str(PYTHON), "-B", "-X", "utf8", "-u", str(ROOT / "memory_worker.py"),
+                str(PYTHON), "-B", "-X", "utf8", "-u", str(ROOT / "app/workers/memory_worker.py"),
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, cwd=ROOT
             )
             async with asyncio.timeout(120):

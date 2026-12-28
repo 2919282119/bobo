@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import { enableAudio, speak, silence } from '../web/devices.js'
+import { enableAudio, speak, silence } from '../../web/devices.js'
 
 const options = { speaker: 'Vivian', emotion: 'gentle', instruction: '轻声安慰' }
 const block = 2880 * 2

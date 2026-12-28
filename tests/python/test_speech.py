@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from speech import Segmenter, Speech, _resolve_model
+from app.speech import Segmenter, Speech, _resolve_model
 
 
 class SegmenterTest(unittest.TestCase):

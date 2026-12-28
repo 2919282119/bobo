@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Agent, currentMood, integrate } from '../web/agent.mjs'
+import { Agent, currentMood, integrate } from '../../web/agent.mjs'
 
 const stress = { estimated_emotion: '焦虑', uncertainty: 'low' }
 const joy = { estimated_emotion: '开心', uncertainty: 'low' }

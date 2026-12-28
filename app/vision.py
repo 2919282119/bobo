@@ -3,7 +3,7 @@ from io import BytesIO
 
 from PIL import Image
 
-from counters import Counters
+from .counters import Counters
 
 
 MODEL = "HuggingFaceTB/SmolVLM2-500M-Video-Instruct"
@@ -31,7 +31,7 @@ class Gaze:
     def locate(self, jpeg):
         import cv2
         import numpy as np
-        from counters import WEIGHTS
+        from .counters import WEIGHTS
 
         image = read_frame(jpeg)
         if image is None:

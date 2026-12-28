@@ -11,7 +11,7 @@
 | 磁盘 | 系统盘 30 GB，数据盘 `/root/autodl-tmp` 100 GB |
 | Python | 3 个 venv 都是 **3.11.18**（由 `uv` 下载，装在数据盘） |
 
-三个环境的关键版本（完整列表见 [lock-core.txt](lock-core.txt)、[lock-tts.txt](lock-tts.txt)、[lock-memory.txt](lock-memory.txt)）：
+三个环境的关键版本（完整列表见 [core.txt](../deploy/lock/core.txt)、[tts.txt](../deploy/lock/tts.txt)、[memory.txt](../deploy/lock/memory.txt)）：
 
 | 环境 | 路径 | 关键包 |
 | --- | --- | --- |
@@ -67,8 +67,8 @@
 
 | 现象 | 原因 | 解决 |
 | --- | --- | --- |
-| 找不到 TTS / Mem0 子进程的 Python | 代码写死了 Windows 路径 `Scripts/python.exe` | Linux 上用 `bin/python`，按 `sys.platform` 选择（`streaming.py`、`local_memory.py`） |
-| 找不到 SenseVoice / emotion2vec | ModelScope 的缓存目录结构不同：Windows 上是 `iic--名称/snapshots/master`，用 `local_dir` 下载后是 `models/iic/名称` | `speech.py` 的 `_resolve_model()` 会依次尝试几种路径，并读取 `MODELSCOPE_CACHE` 环境变量 |
+| 找不到 TTS / Mem0 子进程的 Python | 代码写死了 Windows 路径 `Scripts/python.exe` | Linux 上用 `bin/python`，按 `sys.platform` 选择（`app/streaming.py`、`app/local_memory.py`） |
+| 找不到 SenseVoice / emotion2vec | ModelScope 的缓存目录结构不同：Windows 上是 `iic--名称/snapshots/master`，用 `local_dir` 下载后是 `models/iic/名称` | `app/speech.py` 的 `_resolve_model()` 会依次尝试几种路径，并读取 `MODELSCOPE_CACHE` 环境变量 |
 | 系统朗读不可用 | Linux 上没有 Windows SAPI（`win32com`） | 改用浏览器的 `speechSynthesis`；`/api/voice` 在没有 SAPI 时返回 503 |
 | 服务器上 `bash xxx.sh` 报 `$'\r': command not found` | Windows 签出文件时把 `.sh` 转成了 CRLF | 已加 `.gitattributes`（`*.sh text eol=lf`）。临时处理：`sed -i 's/\r$//' deploy/*.sh` |
 
@@ -98,4 +98,4 @@
 
 - **换 50 系显卡**（5090 等）：主环境的 torch 要换成支持 CUDA 12.8 的版本（`cu128`），TTS 环境的 torch 2.5.1 不支持 50 系，也要一起升级，并重新验证 qwen-tts。
 - **只有 24 GB 显存**：P0 当前占用约 7.5 GB，没有压力；P4 加上 Qwen3-VL 后要重新估算，见 [bobo_master_plan.md](bobo_master_plan.md) 的 2.2 节。
-- **升级 transformers 或 qwen-tts**：TTS 的 `tts_worker.py` 依赖 Qwen3-TTS 的内部接口（前向钩子、`code_predictor`），升级后必须用 `deploy/smoke.sh` 验证语音合成。
+- **升级 transformers 或 qwen-tts**：TTS 的 `app/workers/tts_worker.py` 依赖 Qwen3-TTS 的内部接口（前向钩子、`code_predictor`），升级后必须用 `deploy/smoke.sh` 验证语音合成。

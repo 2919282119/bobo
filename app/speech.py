@@ -24,7 +24,7 @@ def _resolve_model(name):
         cache / f"iic--{name}" / "snapshots/master",
         cache / "iic" / name,
         cache / "models" / "iic" / name,
-        Path(__file__).resolve().parent / ".models" / name,
+        Path(__file__).resolve().parents[1] / ".models" / name,
     ]
     for path in candidates:
         if (path / "model.pt").is_file():

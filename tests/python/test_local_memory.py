@@ -1,6 +1,6 @@
 import unittest
 
-from local_memory import LocalMemory, MODEL, PYTHON
+from app.local_memory import LocalMemory, MODEL, PYTHON
 
 
 class MemoryTest(unittest.IsolatedAsyncioTestCase):

@@ -18,7 +18,7 @@ async function run() {
     await page.route('**/*', route => {
       const file = new URL(route.request().url()).pathname.slice(1) || 'index.html'
       if (!/^\w+\.(html|css|m?js|png)$/.test(file)) return route.abort()
-      return route.fulfill({ path: join(__dirname, '../web', file) })
+      return route.fulfill({ path: join(__dirname, '../../web', file) })
     })
     await page.route('**/api/look', route => route.fulfill({ json: { visual: '' } }))
     await page.route('**/api/see', async route => {
@@ -44,9 +44,9 @@ async function run() {
     assert.equal(await page.locator('.eyes').count(), 2)
     await page.mouse.move(880, 300)
     assert.ok(await page.evaluate(() => parseFloat(document.querySelector('#stage').style.getPropertyValue('--gx')) > 0))
-    await page.screenshot({ path: 'tests/electronic.png' })
+    await page.screenshot({ path: 'tests/browser/screenshots/electronic.png' })
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.screenshot({ path: 'tests/electronic-mobile.png' })
+    await page.screenshot({ path: 'tests/browser/screenshots/electronic-mobile.png' })
     await page.keyboard.press('Enter')
     assert.equal(await page.isVisible('#composer'), true)
     await page.keyboard.press('Escape')

@@ -1,5 +1,34 @@
 # Bobo · AI 女友
 
+## 项目结构
+
+```text
+├─ README.md  TODO.md            说明与进度
+├─ Bobo.cmd  StopBobo.cmd        双击启动 / 停止（自动建 SSH 隧道）
+├─ server.py                     服务入口（aiohttp，127.0.0.1:8765）
+├─ app/                          后端模块
+│   ├─ companion.py              人格提示词与 DeepSeek 对话
+│   ├─ speech.py                 VAD 断句、SenseVoice 转写、emotion2vec 语气
+│   ├─ streaming.py              情感语音子进程管理
+│   ├─ vision.py  counters.py    看图问答、人数与手指计数
+│   ├─ local_memory.py           Mem0 偏好检索子进程管理
+│   ├─ voice.py                  Windows 系统朗读（仅本机运行时可用）
+│   └─ workers/                  独立 venv 中运行的子进程：tts_worker.py、memory_worker.py
+├─ web/                          前端（原生 HTML/CSS/JS，无需打包）
+├─ tests/
+│   ├─ python/                   后端单元测试
+│   ├─ js/                       前端单元测试（node --test）
+│   └─ browser/                  Playwright 浏览器测试，截图输出到 screenshots/（不入库）
+├─ deploy/                       服务器部署、启停、冒烟测试；lock/ 为锁定版本
+├─ docs/
+│   ├─ human_likeness.md         目标：让她像真人（需求、诊断、原则、目标效果）
+│   ├─ bobo_master_plan.md       整体技术方案与路线图
+│   ├─ vision_plan.md            视觉理解方案（P4）
+│   ├─ deploy_troubleshooting.md 服务器部署踩坑记录
+│   ├─ architecture.md           v0.1 实现的复现指南
+│   └─ art.md                    美术素材生成记录
+└─ samples/                      情感语音示例
+
 ## 服务器部署（推荐）
 
 所有模型运行在租用的 GPU 服务器上（当前为 AutoDL RTX 4090 48 GB），笔记本只需浏览器和 SSH。整体方案见 [docs/bobo_master_plan.md](docs/bobo_master_plan.md)，部署遇到问题先看 [docs/deploy_troubleshooting.md](docs/deploy_troubleshooting.md)。
@@ -12,6 +41,7 @@ bash deploy/setup.sh      # 首次：建 3 个 venv（主服务 / TTS / Mem0）�
 bash deploy/start.sh      # 在 tmux 会话 bobo 中启动，只监听 127.0.0.1:8765
 bash deploy/smoke.sh      # 重启并冒烟测试：情感语音、对话、看图
 bash deploy/run_tests.sh  # 运行 Python 测试
+bash deploy/sync.sh       # 本机打包上传 bobo-src.tar.gz 后：替换代码、跑测试和冒烟测试
 bash deploy/stop.sh
 ```
 
@@ -29,7 +59,7 @@ bash deploy/stop.sh
 python -m venv --system-site-packages --without-pip .models/memory-env
 uv pip install --python .models/memory-env/Scripts/python.exe --no-deps mem0ai==1.0.1 qdrant-client==1.16.2 portalocker posthog diskcache pytz sqlalchemy grpcio backoff "protobuf>=5.29,<6" greenlet
 python -c "from huggingface_hub import snapshot_download; snapshot_download('BAAI/bge-small-zh-v1.5',local_dir='.models/bge-small-zh',allow_patterns=['*.json','vocab.txt','model.safetensors','1_Pooling/*'])"
-python -B -X utf8 -m unittest discover -s tests -p test_local_memory.py -v
+python -B -X utf8 -m unittest discover -s tests/python -p test_local_memory.py -v
 ```
 
 行为验收覆盖三种冲突。等待智能问候时允许即时表情，表情尚未结束时丢弃迟到的问候。用户插话或清空记录后旧意图失效。智能问候超过 12 秒后不补发。普通对话不受此时限影响。
@@ -61,7 +91,7 @@ python -B -X utf8 server.py --open
 
 同一句「我在呀。想和我聊聊今天发生的事吗？」可以对比 [温柔版](samples/gentle.wav) 和 [轻快版](samples/joy.wav)。两段都使用本机 Vivian 音色合成。
 
-对话模型一次返回完整回复、表情、语气和一句具体的朗读指令。网页显示完整回复时算作已回答，之后插话会停止合成和播放，并开启新一轮。[本机合成器](tts_worker.py) 用 [Qwen3-TTS 1.7B CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) 合成中文，每 6 个语音帧解码一次。浏览器边收边播放 24 kHz 单声道 PCM，嘴型跟随音量变化。「减少动态效果」模式下嘴型固定。语速滑块对情感声音提供快慢指令，实际时长因句子和语气而异。
+对话模型一次返回完整回复、表情、语气和一句具体的朗读指令。网页显示完整回复时算作已回答，之后插话会停止合成和播放，并开启新一轮。[本机合成器](app/workers/tts_worker.py) 用 [Qwen3-TTS 1.7B CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) 合成中文，每 6 个语音帧解码一次。浏览器边收边播放 24 kHz 单声道 PCM，嘴型跟随音量变化。「减少动态效果」模式下嘴型固定。语速滑块对情感声音提供快慢指令，实际时长因句子和语气而异。
 
 服务启动时会预加载模型。首次预热可能需要几十秒。选「系统朗读」可直接使用 Windows Huihui。情感语音不可用且尚未开播时会自动回退，已开播的句子中断后不会从头重播。插话时浏览器立即停掉所有排队音频，服务收到断开信号后停止该句合成。
 
@@ -110,13 +140,13 @@ curl.exe -fLSs -o .models/vision/yunet.onnx https://media.githubusercontent.com/
 
 ```powershell
 $env:HF_HUB_OFFLINE='1'
-python -B -X utf8 -m unittest discover -s tests -p 'test_*.py' -v
-node --test (Get-ChildItem tests -Filter "*.test.mjs").FullName
+python -B -X utf8 -m unittest discover -s tests/python -p 'test_*.py' -v
+node --test (Get-ChildItem tests\js -Filter "*.test.mjs").FullName
 ```
 
 使用本机现有依赖。主要包括 aiohttp、openai、python-dotenv、numpy、torch、torchaudio、funasr、modelscope、silero-vad、transformers 5.17.0、pillow、pywin32、soundfile 和 scipy。语音、视觉模型集成测试使用本机缓存，服务路由测试使用模拟模型。如果 Windows 报错 1455，可在启动网页服务前先跑完 Python 测试，避免同时加载两份模型。
 
-[计数测试](tests/test_counters.py) 使用 `.models/visual-samples/` 下的公开样图。手部几何测试无需下载模型。新环境若跳过实图测试，可备好上面的计数模型，再按以下命令下载 [MediaPipe 测试图](https://github.com/google-ai-edge/mediapipe/tree/master/mediapipe/tasks/testdata/vision)、[Ultralytics 双人图](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/assets/zidane.jpg) 和 [数字手势示例](https://github.com/ardamavi/Sign-Language-Digits-Dataset/tree/master/Examples)，单独运行计数测试。
+[计数测试](tests/python/test_counters.py) 使用 `.models/visual-samples/` 下的公开样图。手部几何测试无需下载模型。新环境若跳过实图测试，可备好上面的计数模型，再按以下命令下载 [MediaPipe 测试图](https://github.com/google-ai-edge/mediapipe/tree/master/mediapipe/tasks/testdata/vision)、[Ultralytics 双人图](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/assets/zidane.jpg) 和 [数字手势示例](https://github.com/ardamavi/Sign-Language-Digits-Dataset/tree/master/Examples)，单独运行计数测试。
 
 ```powershell
 $samples = '.models/visual-samples'
@@ -128,7 +158,7 @@ curl.exe -fLSs -o "$samples/zidane.jpg" https://raw.githubusercontent.com/ultral
 foreach ($i in 1..5) {
     curl.exe -fLSs -o "$samples/sign$i.jpg" "https://raw.githubusercontent.com/ardamavi/Sign-Language-Digits-Dataset/master/Examples/example_$i.JPG"
 }
-python -B -X utf8 -m unittest discover -s tests -p 'test_counters.py' -v
+python -B -X utf8 -m unittest discover -s tests/python -p 'test_counters.py' -v
 ```
 
 服务启动后可另跑浏览器测试。需要 Node 22、Playwright 和 Chrome。下方路径指向本机已有 Playwright。默认模拟对话请求，使用模型附带样音和 Chrome 模拟摄像头，不打开真实设备。可选环境变量 BOBO_LIVE=1 将第一条样音的转写和分数发给 DeepSeek。
@@ -136,11 +166,11 @@ python -B -X utf8 -m unittest discover -s tests -p 'test_counters.py' -v
 ```powershell
 $env:NODE_PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules"
 $env:BOBO_TTS='1'  # 要求两次朗读都使用本机情感语音，并检查嘴型随音量变化
-node tests/browser.cjs
-node tests/agent-browser.cjs
-node tests/vision-browser.cjs
+node tests/browser/browser.cjs
+node tests/browser/agent-browser.cjs
+node tests/browser/vision-browser.cjs
 ```
 
 样音开头的「开放」在部分切帧位置会被转写成「开饭」。固定样音测试检查开头词，浏览器测试检查完整时间段并报告开头误差。emotion2vec 加载会提示缺少部分 decoder 参数，当前可以输出 9 项分数。真人识别准确率、房间回声下的误打断率和实际朗读听感尚未量化验证。
 
-[场景及角色的生成记录](ART.md)
+[场景及角色的生成记录](docs/art.md)

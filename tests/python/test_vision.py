@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 from PIL import Image
 
-from vision import MODEL, Vision
+from app.vision import MODEL, Vision
 
 
 class VisionTest(unittest.TestCase):

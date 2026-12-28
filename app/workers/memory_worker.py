@@ -13,7 +13,7 @@ def load(directory):
     from mem0 import Memory
     from qdrant_client import QdrantClient
 
-    model = Path(__file__).parent / ".models/bge-small-zh"
+    model = Path(__file__).resolve().parents[2] / ".models/bge-small-zh"
     return Memory.from_config({
         "history_db_path": ":memory:",
         "embedder": {"provider": "huggingface", "config": {

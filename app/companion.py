@@ -6,7 +6,7 @@ from dotenv import dotenv_values
 from openai import APIError, AsyncOpenAI
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]  # 项目根目录（app/ 的上一级）
 VISUAL_PREFIX = "本次看图："
 PERSONAS = {
     "warm": "温暖细心。先接住对方的感受，对方需要时才一起想办法。",

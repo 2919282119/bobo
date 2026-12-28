@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { recall, remember } from '../web/memory.mjs'
+import { recall, remember } from '../../web/memory.mjs'
 
 const recent = Array.from({ length: 8 }, (_, i) => ({
   user: '又一场羽毛球比赛', reply: '打得如何？', time: 100 + i

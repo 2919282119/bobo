@@ -1,6 +1,6 @@
 # Bobo 项目进度
 
-整体方案见 [docs/bobo_master_plan.md](docs/bobo_master_plan.md)，部署问题见 [docs/deploy_troubleshooting.md](docs/deploy_troubleshooting.md)。每完成一个阶段打一个 tag。
+整体方案见 [docs/bobo_master_plan.md](docs/bobo_master_plan.md)，项目目标和验收标准见 [docs/human_likeness.md](docs/human_likeness.md)，部署问题见 [docs/deploy_troubleshooting.md](docs/deploy_troubleshooting.md)。每完成一个阶段打一个 tag。
 
 ## 版本
 
@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | `v0.1-local` | 2026-12-28 | 本机版快照：Mem0 偏好检索、视线跟随、行为仲裁、整体方案文档 |
 | `v0.2-server` | 2026-12-28 | P0：全部模型迁到 AutoDL，笔记本经 SSH 隧道访问 |
+| `v0.2.1-tidy` | 2026-12-28 | 整理目录：后端模块移到 `app/`，测试按语言分目录，文档集中到 `docs/`；新增「像真人」需求文档 |
 
 ## 路线图
 
@@ -35,7 +36,7 @@
 
 - [ ] 细化设计并确认
 - [ ] `persona/bobo.yaml` 人格档案（身份：AI 女友、性格数值、喜好、说话风格、边界、示例对话）
-- [ ] `persona.py` 把档案编译成系统提示词，替换 `companion.py` 里写死的提示词
+- [ ] `persona.py` 把档案编译成系统提示词，替换 `app/companion.py` 里写死的提示词
 - [ ] 关系状态：亲密度和三个关系阶段，持久化到 localStorage
 - [ ] 去 AI 腔：禁用句式清单、最近用过的说法去重、`length` 字段让回复长短有变化
 - [ ] 打断续说：停播时记录说到哪儿，下一轮请求带上 `interrupted`
@@ -90,4 +91,4 @@
 ## 待办杂项
 
 - [ ] 服务器 `uv` 缓存 12 GB，空间不够时运行 `uv cache prune`
-- [ ] `tests/test_counters.py` 的实图测试缺少样图（`.models/visual-samples/`），本机和服务器都跳过了
+- [ ] `tests/python/test_counters.py` 的实图测试缺少样图（`.models/visual-samples/`），本机和服务器都跳过了

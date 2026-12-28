@@ -55,7 +55,7 @@ sf.write(sys.argv[1], np.pad(audio, (rate, 4*rate)), rate)
         response: '今天也很高兴见到你。', expression: 'joy', memory: '喜欢晴天'
       } })
     })
-    const shot = name => process.env.BOBO_SHOTS && page.screenshot({ path: 'tests/' + name + '.png' })
+    const shot = name => process.env.BOBO_SHOTS && page.screenshot({ path: 'tests/browser/screenshots/' + name + '.png' })
     const wait = selector => page.locator(selector).waitFor()
     const send = async text => {
       await page.fill('#input', text)

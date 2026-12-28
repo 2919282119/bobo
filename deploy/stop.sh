@@ -8,7 +8,7 @@ if tmux has-session -t "$SESSION" 2>/dev/null; then
 fi
 
 # 清理可能残留的子进程
-pkill -f "tts_worker.py" 2>/dev/null || true
-pkill -f "memory_worker.py" 2>/dev/null || true
+pkill -f "app/workers/tts_worker.py" 2>/dev/null || true
+pkill -f "app/workers/memory_worker.py" 2>/dev/null || true
 pkill -f "server.py" 2>/dev/null || true
 echo "Bobo 服务已停止。"

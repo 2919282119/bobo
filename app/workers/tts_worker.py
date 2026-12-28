@@ -62,7 +62,7 @@ def load():
         raise RuntimeError("本机情感语音需要 CUDA")
     torch.set_num_threads(2)
     model = Qwen3TTSModel.from_pretrained(
-        str(Path(__file__).parent / ".models/bobo-tts"),
+        str(Path(__file__).resolve().parents[2] / ".models/bobo-tts"),
         device_map="cuda:0", dtype=torch.bfloat16, attn_implementation="sdpa"
     )
     with torch.no_grad():

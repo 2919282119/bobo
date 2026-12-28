@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Turns } from '../web/turns.mjs'
+import { Turns } from '../../web/turns.mjs'
 
 function session() {
   const requests = [], answers = [], errors = []

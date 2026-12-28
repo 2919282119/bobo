@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Behavior } from '../web/behavior.mjs'
+import { Behavior } from '../../web/behavior.mjs'
 
 test('慢系统未返回时仍能回应动作，问候不能覆盖即时表情', () => {
   const behavior = new Behavior()

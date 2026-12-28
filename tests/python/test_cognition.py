@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import AsyncMock, Mock
 
-from companion import PERSONAS, STYLES, proactive, respond
+from app.companion import PERSONAS, STYLES, proactive, respond
 
 
 class CognitionTest(unittest.IsolatedAsyncioTestCase):

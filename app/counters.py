@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 
 
-ROOT = Path(__file__).resolve().parent / ".models"
+ROOT = Path(__file__).resolve().parents[1] / ".models"
 WEIGHTS = ROOT / "vision"
 # 与主服务一起启动时，先选用项目内与 MediaPipe 兼容的 protobuf。
 RUNTIME = ROOT / "vision-runtime"

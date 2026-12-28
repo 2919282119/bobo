@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import numpy as np
 from PIL import Image
 
-from counters import ROOT, RUNTIME, WEIGHTS, Counters, finger_count, hand_only
-from vision import Gaze
+from app.counters import ROOT, RUNTIME, WEIGHTS, Counters, finger_count, hand_only
+from app.vision import Gaze
 
 SAMPLES = ROOT / "visual-samples"
 

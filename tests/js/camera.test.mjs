@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
-import { camera, isVisualQuestion } from '../web/camera.js'
+import { camera, isVisualQuestion } from '../../web/camera.js'
 
 const turn = new AbortController().signal
 

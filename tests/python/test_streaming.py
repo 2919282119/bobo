@@ -3,8 +3,8 @@ import struct
 import unittest
 from unittest.mock import AsyncMock, Mock, call
 
-from companion import STYLES
-from streaming import VoiceEngine, speech_request
+from app.companion import STYLES
+from app.streaming import VoiceEngine, speech_request
 
 
 class StreamingTest(unittest.IsolatedAsyncioTestCase):

@@ -3,4 +3,4 @@
 cd /root/autodl-tmp/bobo
 source deploy/env.sh
 export HF_HUB_OFFLINE=1
-.models/core-env/bin/python -B -X utf8 -m unittest discover -s tests -p "${1:-test_*.py}" -v 2>&1 | grep -E "\.\.\. |^Ran |^OK|^FAILED|Error|error:" | grep -v "^\s*$" | tail -n 80
+.models/core-env/bin/python -B -X utf8 -m unittest discover -s tests/python -p "${1:-test_*.py}" -v 2>&1 | grep -E "\.\.\. |^Ran |^OK|^FAILED|Error|error:" | grep -v "^\s*$" | tail -n 80

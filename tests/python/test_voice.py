@@ -5,7 +5,7 @@ import wave
 from array import array
 from concurrent.futures import ThreadPoolExecutor
 
-from voice import synthesize
+from app.voice import synthesize
 
 
 @unittest.skipUnless(sys.platform == "win32", "需要 Windows 中文语音 Huihui")

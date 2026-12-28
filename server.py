@@ -10,12 +10,12 @@ from contextlib import suppress
 import numpy as np
 from aiohttp import WSMsgType, web
 
-from companion import ROOT, VISUAL_PREFIX, create_client, proactive, respond
-from speech import Segmenter, Speech
-from local_memory import LocalMemory
-from streaming import VoiceEngine, speech_request
-from vision import Gaze, Vision
-from voice import synthesize
+from app.companion import ROOT, VISUAL_PREFIX, create_client, proactive, respond
+from app.speech import Segmenter, Speech
+from app.local_memory import LocalMemory
+from app.streaming import VoiceEngine, speech_request
+from app.vision import Gaze, Vision
+from app.voice import synthesize
 
 
 PORT = 8765

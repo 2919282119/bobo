@@ -5,7 +5,7 @@ import math
 import struct
 import sys
 
-from companion import ROOT, STYLES
+from .companion import ROOT, STYLES
 
 
 PYTHON = ROOT / (".venv/Scripts/python.exe" if sys.platform == "win32" else ".venv/bin/python")
@@ -41,7 +41,7 @@ class VoiceEngine:
         if not PYTHON.exists() or not WEIGHTS.exists():
             raise FileNotFoundError("未安装本机情感语音")
         self.process = await asyncio.create_subprocess_exec(
-            str(PYTHON), "-B", "-X", "utf8", "-u", str(ROOT / "tts_worker.py"),
+            str(PYTHON), "-B", "-X", "utf8", "-u", str(ROOT / "app/workers/tts_worker.py"),
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, cwd=ROOT
         )
 

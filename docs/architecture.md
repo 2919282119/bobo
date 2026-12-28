@@ -1,20 +1,23 @@
 # Bobo 网页情感陪伴机器人复现指南
 
+> [!NOTE]
+> 本文描述 v0.1（本机运行版）的实现细节，原名 `PROJECT_CONTEXT.md`。v0.2 起所有模型迁到服务器，后端模块移到 `app/`，部署方式见 [README](../README.md)。形象已从机器人底图改为全屏电子脸，后续演进见 [bobo_master_plan.md](bobo_master_plan.md)。
+
 这份指南对应当前 `bobo` 目录。目标是在 Windows 电脑上用网页做一个能连续听、能被打断、会根据上下文调整回应的中文陪伴机器人。用现成模型推理，无需训练。电脑的麦克风、摄像头和扬声器已足够，触觉、舵机及独立硬件尚未接入。
 
-要直接运行现有版本，双击 [Bobo.cmd](Bobo.cmd) 或参照 [README](README.md)。如果准备从空目录自己实现，建议按下表逐步搭建。每一步都可以先单独验收。
+要直接运行现有版本，双击 [Bobo.cmd](Bobo.cmd) 或参照 [README](../README.md)。如果准备从空目录自己实现，建议按下表逐步搭建。每一步都可以先单独验收。
 
 ## 1. 从哪里开始
 
 | 步骤 | 先实现什么 | 对照源码 | 验收方法 |
 | --- | --- | --- | --- |
-| 1 | 网页输入框、气泡、发送和本地假回复 | [index.html](web/index.html)、[app.js](web/app.js)、[server.py](server.py) | 输入一句话，气泡经历等待、显示回复，界面仍能操作 |
-| 2 | 给每段发言占位，保留尚未回答的内容 | [turns.mjs](web/turns.mjs) | 第一次回复故意延迟，期间发第二句。最后只显示合并后的回复 |
-| 3 | 接入 DeepSeek，约定 JSON 字段，失败时用本地话术 | [companion.py](companion.py) | 用两句有转折的话验证模型理解了后半句，断开模型后仍有本地回复 |
-| 4 | 麦克风、断句、ASR、SER，先用系统朗读验证打断 | [capture.js](web/capture.js)、[devices.js](web/devices.js)、[speech.py](speech.py)、[voice.py](voice.py) | 朗读中插话能停播，转写期间能接收下一句 |
-| 5 | 两组情绪坐标、表情、主动问候、反馈和记忆 | [agent.mjs](web/agent.mjs)、[memory.mjs](web/memory.mjs) | 紧张时 Bobo 更平静。说“别再打扰我”后本轮不问候。清空后不再带旧对话 |
-| 6 | 本地情感语音，先整句验证音色，再分块播放 | [streaming.py](streaming.py)、[tts_worker.py](tts_worker.py) | 同一句话能读出两种语气，首段生成后即可播放，打断后旧音频不会回来 |
-| 7 | 接入可关闭的摄像头、动作反馈和看图问答 | [camera.js](web/camera.js)、[vision.py](vision.py)、[counters.py](counters.py) | 比两根再比四根并追问「现在呢」，数字应更新。关闭后释放摄像头，仍可聊天 |
+| 1 | 网页输入框、气泡、发送和本地假回复 | [index.html](../web/index.html)、[app.js](../web/app.js)、[server.py](../server.py) | 输入一句话，气泡经历等待、显示回复，界面仍能操作 |
+| 2 | 给每段发言占位，保留尚未回答的内容 | [turns.mjs](../web/turns.mjs) | 第一次回复故意延迟，期间发第二句。最后只显示合并后的回复 |
+| 3 | 接入 DeepSeek，约定 JSON 字段，失败时用本地话术 | [companion.py](../app/companion.py) | 用两句有转折的话验证模型理解了后半句，断开模型后仍有本地回复 |
+| 4 | 麦克风、断句、ASR、SER，先用系统朗读验证打断 | [capture.js](../web/capture.js)、[devices.js](../web/devices.js)、[speech.py](../app/speech.py)、[voice.py](../app/voice.py) | 朗读中插话能停播，转写期间能接收下一句 |
+| 5 | 两组情绪坐标、表情、主动问候、反馈和记忆 | [agent.mjs](../web/agent.mjs)、[memory.mjs](../web/memory.mjs) | 紧张时 Bobo 更平静。说“别再打扰我”后本轮不问候。清空后不再带旧对话 |
+| 6 | 本地情感语音，先整句验证音色，再分块播放 | [streaming.py](../app/streaming.py)、[tts_worker.py](../app/workers/tts_worker.py) | 同一句话能读出两种语气，首段生成后即可播放，打断后旧音频不会回来 |
+| 7 | 接入可关闭的摄像头、动作反馈和看图问答 | [camera.js](../web/camera.js)、[vision.py](../app/vision.py)、[counters.py](../app/counters.py) | 比两根再比四根并追问「现在呢」，数字应更新。关闭后释放摄像头，仍可聊天 |
 
 **第一次实现时，把网页、轮次管理和本地假回复跑通就能验证最关键的交互规则。** 这样即使模型慢、网络异常，也能判断问题来自哪一层。
 
@@ -65,7 +68,7 @@
 3. **空转写仅移除当前片段。** 如果第二次只是噪声，第一次尚未回答的内容仍然保留，必要时重新请求。
 4. **用完整文字回复划分轮次。** 网页接受并显示回复时这一轮就结束了。即使音频尚在合成，后来的发言也进入下一轮。
 
-最短阅读路径是 [app.js](web/app.js) 的 `onSpeech → Turns.start/finish → ask → answer → say`。文字输入直接走同一套 `Turns`。可以先运行 [turns.test.mjs](tests/turns.test.mjs)，它用可控的延迟验证顺序和取消，不需要 GPU。
+最短阅读路径是 [app.js](../web/app.js) 的 `onSpeech → Turns.start/finish → ask → answer → say`。文字输入直接走同一套 `Turns`。可以先运行 [turns.test.mjs](../tests/js/turns.test.mjs)，它用可控的延迟验证顺序和取消，不需要 GPU。
 
 ## 4. 连续监听、断句和语音识别
 
@@ -81,7 +84,7 @@
 | 最长分段 | 938 帧 | 约 30 秒切段，太短的声音丢弃 |
 | 输出 | 24 kHz，单声道有符号 16 位小端 PCM | 浏览器每次聚合 2880 个采样点，约 120 ms |
 
-[server.py](server.py) 的 `listen()` 持续接收录音，独立协程从 `asyncio.Queue` 按顺序取出完整语音段。[speech.py](speech.py) 的 `Speech.recognize()` 让两个线程在同一段音频上并行运行 SenseVoiceSmall 和 emotion2vec+ base。前者给文字，后者给各类别分数。识别上一句时，下一句依旧能触发 `start`。
+[server.py](../server.py) 的 `listen()` 持续接收录音，独立协程从 `asyncio.Queue` 按顺序取出完整语音段。[speech.py](../app/speech.py) 的 `Speech.recognize()` 让两个线程在同一段音频上并行运行 SenseVoiceSmall 和 emotion2vec+ base。前者给文字，后者给各类别分数。识别上一句时，下一句依旧能触发 `start`。
 
 点击结束语音会发 `finish`。服务补 38 帧静音，等最后一段转写完再断开。这里的 ASR 按完整语音段工作，页面目前不显示逐字转写。256 ms 是人声确认条件，实际停播延迟还包含采集、传输和处理时间。
 
@@ -116,7 +119,7 @@
 }
 ```
 
-[companion.py](companion.py) 拼接通用提示词、所选陪伴风格和任务指令。通过 `AsyncOpenAI` 请求 `deepseek-flash`，使用 JSON 输出、关闭思考、温度 0.5、最多 500 个输出 token、超时 18 秒、无自动重试。正常的一轮对话用一次模型请求完成情绪融合、回复生成和记忆提取。被打断重发、启用智能问候都可能多一次请求。
+[companion.py](../app/companion.py) 拼接通用提示词、所选陪伴风格和任务指令。通过 `AsyncOpenAI` 请求 `deepseek-flash`，使用 JSON 输出、关闭思考、温度 0.5、最多 500 个输出 token、超时 18 秒、无自动重试。正常的一轮对话用一次模型请求完成情绪融合、回复生成和记忆提取。被打断重发、启用智能问候都可能多一次请求。
 
 一份可供网页消费的示例响应如下，`local` 由本机服务设置。
 
@@ -141,7 +144,7 @@
 
 ## 6. Agent 怎样决定表情和主动行为
 
-[agent.mjs](web/agent.mjs) 的 `Agent.dispatch()` 只处理六种事件。每次输入得到明确的状态变化或动作，便于用模拟时间做测试。
+[agent.mjs](../web/agent.mjs) 的 `Agent.dispatch()` 只处理六种事件。每次输入得到明确的状态变化或动作，便于用模拟时间做测试。
 
 | 事件 | 主要行为 |
 | --- | --- |
@@ -186,21 +189,21 @@
 | 显式记忆 `notes` | 最多 20 条，模型每轮最多提取一条，网页按规则替换改名、偏好纠正等 | 用户说“以后叫我小雨”后，称呼可跨刷新保留 |
 | 相关旧事 `episodes` | 从最多 100 轮记录中排除最近 8 轮，用中文分词和 BM25 找最多 3 条 | 聊到“羽毛球”时找回较早的比赛经历，避免整份记录全部发送 |
 
-[memory.mjs](web/memory.mjs) 用 `Intl.Segmenter` 分词、过滤常见虚词，并补充部分汉字二元组。只对用户原话打分，避免 Bobo 自己的猜测成为召回依据。命中后附上有限长度的用户原话、当时回复和时间。这里依赖关键词重合，对同义改写的召回能力有限。
+[memory.mjs](../web/memory.mjs) 用 `Intl.Segmenter` 分词、过滤常见虚词，并补充部分汉字二元组。只对用户原话打分，避免 Bobo 自己的猜测成为召回依据。命中后附上有限长度的用户原话、当时回复和时间。这里依赖关键词重合，对同义改写的召回能力有限。
 
 浏览器用 `bobo.settings` 和 `bobo.journal` 两个 localStorage 键分别保存设置和记录。默认保留对话、偏好和反馈，VA 跨刷新保存需要单独开启。关闭记忆会清除已存记录，本页仍可在内存中连续对话。清空会取消在途回复，重置情绪，并通过浏览器的 `storage` 事件通知同来源的其他标签页。
 
 ### 7.2 摄像头的后台感知和按需看图
 
-摄像头默认关闭。开启后，[camera.js](web/camera.js) 在网页可见时每隔约 2 秒取一帧，按比例缩至 480 × 360 以内。普通聊天优先复用 2 秒内的结果，必要时补取一帧。后台单帧结果超过 2.5 秒就丢弃。
+摄像头默认关闭。开启后，[camera.js](../web/camera.js) 在网页可见时每隔约 2 秒取一帧，按比例缩至 480 × 360 以内。普通聊天优先复用 2 秒内的结果，必要时补取一帧。后台单帧结果超过 2.5 秒就丢弃。
 
-[vision.py](vision.py) 在后台用本机 `HuggingFaceTB/SmolVLM2-500M-Video-Instruct` 先确认是否有清晰人脸，再从微笑、挥手、低头和无动作中选择。连续两帧确认同一新动作，才触发约 1.8 秒的表情反应。隐藏页面暂停摄像头感知，已开启的麦克风仍会继续监听。
+[vision.py](../app/vision.py) 在后台用本机 `HuggingFaceTB/SmolVLM2-500M-Video-Instruct` 先确认是否有清晰人脸，再从微笑、挥手、低头和无动作中选择。连续两帧确认同一新动作，才触发约 1.8 秒的表情反应。隐藏页面暂停摄像头感知，已开启的麦克风仍会继续监听。
 
 **看图提问会重新取一帧。** 浏览器在文字发送或语音转写完成后，匹配「视频里有几个人」「手指比的是几」「我拿的是什么」等问法。此时暂停后台取帧，按原比例截取长边不超过 1280 像素的 JPEG 发给本机 `/api/see`，最多等待 12 秒。45 秒内追问「那现在呢？」会沿用上一道视觉问题，并重新取图。普通对话、清空记忆、隐藏页面或关闭摄像头都会结束这次追问。看图不要求人脸入镜。
 
 | 问题 | 本地处理 |
 | --- | --- |
-| 人数、人脸数 | [counters.py](counters.py) 用 YuNet 检测人脸。问人数时再用 EfficientDet-Lite2 检测人体，排除疑似手掌特写的误检，取两种数量的较大值，避免同一人重复计入。仅统计当前画面，遮挡或反射仍会影响结果。 |
+| 人数、人脸数 | [counters.py](../app/counters.py) 用 YuNet 检测人脸。问人数时再用 EfficientDet-Lite2 检测人体，排除疑似手掌特写的误检，取两种数量的较大值，避免同一人重复计入。仅统计当前画面，遮挡或反射仍会影响结果。 |
 | 几根手指 | MediaPipe Hand Landmarker 最多定位两只手。根据手指关节夹角、指尖距手腕的距离和拇指张开程度计数。双手分别数再求和。手太小、出框或姿势模糊时可返回无法确认。单手比六会按伸出的手指数计。 |
 | 物品、穿着等 | SmolVLM2 按问题描述画面，物品和颜色等细节可能出错。问眼镜时用正反两个问题交叉检查，结论冲突就返回无法确认。 |
 
@@ -208,19 +211,19 @@
 
 ## 8. 让 Bobo 说话时有情绪
 
-**第一版先做一个能随时停止的播放器。** 现有 [voice.py](voice.py) 使用 Windows SAPI 的 Huihui 在内存中生成 WAV，可先用它验证播放、停播和下一轮切换。随后再接 Qwen3-TTS。
+**第一版先做一个能随时停止的播放器。** 现有 [voice.py](../app/voice.py) 使用 Windows SAPI 的 Huihui 在内存中生成 WAV，可先用它验证播放、停播和下一轮切换。随后再接 Qwen3-TTS。
 
 1. **确定说话方式。** 模型给出 `smile / joy / gentle / calm` 和一句朗读指令。Agent 依据自身状态调整表情，若新表情与原语气冲突，会舍弃不合适的指令。网页可选择 Vivian、Serena、Ryan 或系统朗读。
-2. **合成。** [streaming.py](streaming.py) 合并基础语气、当句指令和语速。默认“稍快”对应 `rate=1.1`，合成器收到“语速稍微加快”的文字提示。实际时长会随句子和语气变化。
-3. **分块解码。** [tts_worker.py](tts_worker.py) 调用 `generate_custom_voice()`，在模型内部用前向钩子读取语音码。每 6 帧解码一次，保留最多 25 帧左侧上下文，仅发新音频，结束时补齐尾部。CUDA Graph 用于加速固定形状的码本预测。这里依赖具体的模型内部接口，建议固定版本后再实现。
+2. **合成。** [streaming.py](../app/streaming.py) 合并基础语气、当句指令和语速。默认“稍快”对应 `rate=1.1`，合成器收到“语速稍微加快”的文字提示。实际时长会随句子和语气变化。
+3. **分块解码。** [tts_worker.py](../app/workers/tts_worker.py) 调用 `generate_custom_voice()`，在模型内部用前向钩子读取语音码。每 6 帧解码一次，保留最多 25 帧左侧上下文，仅发新音频，结束时补齐尾部。CUDA Graph 用于加速固定形状的码本预测。这里依赖具体的模型内部接口，建议固定版本后再实现。
 4. **传输与播放。** 子进程管道用 4 字节小端长度头分隔音频块，HTTP 返回的只有裸 PCM。浏览器用 Web Audio 按播放时钟排队，首次预留约 60 ms，按 120 ms 分块播放，保留不足一块的尾音。
 5. **打断与降级。** 浏览器取消请求并停止全部排队音源。服务检测到断连后通知子进程停止，读到当前句的结束标记再处理下一句。首包前合成失败可切换到系统语音。播放中途失败不会从头重播。
 
-当前对话先拿到完整 JSON，再开始语音合成。流式处理覆盖语音生成和播放。用同一句话可以比较 [温柔版](samples/gentle.wav) 和 [轻快版](samples/joy.wav)。
+当前对话先拿到完整 JSON，再开始语音合成。流式处理覆盖语音生成和播放。用同一句话可以比较 [温柔版](../samples/gentle.wav) 和 [轻快版](../samples/joy.wav)。
 
 ### 形象如何跟声音联动
 
-[机器人底图](web/bobo.png) 的脸部屏幕留空。网页叠加 SVG 眼睛、脸颊和嘴巴。[样式表](web/style.css) 分开处理活动状态 `idle / listen / think / talk` 和情感表情 `smile / joy / gentle / calm`，这样“正在听”和“感到温柔”可以同时表现。眨眼、呼吸、歪头用 CSS 动画。说话时 [devices.js](web/devices.js) 用 `AnalyserNode` 计算波形均方根音量，驱动嘴巴开合。嘴型只跟音量联动，尚无逐音素口型。
+[机器人底图](../web/bobo.png) 的脸部屏幕留空。网页叠加 SVG 眼睛、脸颊和嘴巴。[样式表](../web/style.css) 分开处理活动状态 `idle / listen / think / talk` 和情感表情 `smile / joy / gentle / calm`，这样“正在听”和“感到温柔”可以同时表现。眨眼、呼吸、歪头用 CSS 动画。说话时 [devices.js](../web/devices.js) 用 `AnalyserNode` 计算波形均方根音量，驱动嘴巴开合。嘴型只跟音量联动，尚无逐音素口型。
 
 ## 9. 换一台电脑复现时要核对什么
 
@@ -229,10 +232,10 @@
 | 项目 | 当前实现要求 |
 | --- | --- |
 | 主服务 | Windows、Python 3.11.9。本机装有 PyTorch 2.14.0+cu130、FunASR 1.4.29、silero-vad 6.3、Transformers 5.17.0。Web 服务用 aiohttp，模型客户端用 openai 和 python-dotenv |
-| 语音识别 | [speech.py](speech.py) 从 `~/.cache/modelscope/models/iic--SenseVoiceSmall/snapshots/master/` 和 `~/.cache/modelscope/models/iic--emotion2vec_plus_base/snapshots/master/` 加载，各自应包含 `model.pt` 及配套文件 |
-| 视觉 | SmolVLM2 使用 Hugging Face 本地缓存。计数依赖和权重分别放在 `.models/vision-runtime/`、`.models/vision/`，详见 [摄像头问答](README.md#摄像头问答) |
+| 语音识别 | [speech.py](../app/speech.py) 从 `~/.cache/modelscope/models/iic--SenseVoiceSmall/snapshots/master/` 和 `~/.cache/modelscope/models/iic--emotion2vec_plus_base/snapshots/master/` 加载，各自应包含 `model.pt` 及配套文件 |
+| 视觉 | SmolVLM2 使用 Hugging Face 本地缓存。计数依赖和权重分别放在 `.models/vision-runtime/`、`.models/vision/`，详见 [摄像头问答](../README.md#摄像头问答) |
 | 情感语音 | 模型 `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` 放到 `.models/bobo-tts/`，含 `speech_tokenizer/`。权重约 4.5 GB。当前合成路径使用 CUDA、BF16、SDPA 及 CUDA Graph |
-| 语音子进程 | `.venv/Scripts/python.exe`，继承主环境依赖，单独固定 `qwen-tts==0.1.1` 和 `transformers==4.57.3`。详见 [语音环境重建命令](README.md#情感语音)。其中 `--no-deps` 假定主环境已经配齐 |
+| 语音子进程 | `.venv/Scripts/python.exe`，继承主环境依赖，单独固定 `qwen-tts==0.1.1` 和 `transformers==4.57.3`。详见 [语音环境重建命令](../README.md#情感语音)。其中 `--no-deps` 假定主环境已经配齐 |
 | DeepSeek | 后端读取 `DEEPSEEK_API_KEY` 和 `DEEPSEEK_BASE_URL`。优先级从高到低为系统环境变量、本项目 `.env`、相邻 `desk_senti_robot/.env`。独立复现可以只配本项目，密钥留在后端 |
 | 浏览器 | 推荐桌面 Chrome 或 Edge。页面直接由 aiohttp 提供。Node.js 22 和 Playwright 用于测试，运行网页无需前端打包 |
 
@@ -253,12 +256,12 @@ node --input-type=module -e "import { Agent } from './web/agent.mjs'; const a = 
 ### 分层运行测试
 
 ```powershell
-node --test (Get-ChildItem tests -Filter "*.test.mjs").FullName
+node --test (Get-ChildItem tests\js -Filter "*.test.mjs").FullName
 $env:HF_HUB_OFFLINE='1'
-python -B -X utf8 -m unittest discover -s tests -p 'test_*.py' -v
+python -B -X utf8 -m unittest discover -s tests/python -p 'test_*.py' -v
 ```
 
-按 [README 的验证步骤](README.md#验证) 配置 Playwright。[vision-browser.cjs](tests/vision-browser.cjs) 用模拟摄像头和接口验证取图、关闭时取消和图像隔离。服务启动后再执行 [browser.cjs](tests/browser.cjs) 和 [agent-browser.cjs](tests/agent-browser.cjs)。`BOBO_TTS=1` 额外检查情感合成成功及嘴型变化。`BOBO_LIVE=1` 会将第一轮测试样音的转写和分数等信息发给 DeepSeek，可能产生费用。
+按 [README 的验证步骤](../README.md#验证) 配置 Playwright。[vision-browser.cjs](../tests/browser/vision-browser.cjs) 用模拟摄像头和接口验证取图、关闭时取消和图像隔离。服务启动后再执行 [browser.cjs](../tests/browser/browser.cjs) 和 [agent-browser.cjs](../tests/browser/agent-browser.cjs)。`BOBO_TTS=1` 额外检查情感合成成功及嘴型变化。`BOBO_LIVE=1` 会将第一轮测试样音的转写和分数等信息发给 DeepSeek，可能产生费用。
 
 | 已做的验证 | 还不能据此得出的结论 |
 | --- | --- |
