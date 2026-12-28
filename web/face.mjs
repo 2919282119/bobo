@@ -97,6 +97,7 @@ export function composeFace({
   if (micro.pupilY && !tracking) out.pupilY += micro.pupilY
   if (micro.blinkL != null) out.eyeOpenL *= micro.blinkL
   if (micro.blinkR != null) out.eyeOpenR *= micro.blinkR
+  if (micro.mouthOpen != null) out.mouthOpen = Math.max(out.mouthOpen, micro.mouthOpen)
 
   // 4. 反射层（最高优先级，按 weight 混合）
   if (reflex && reflex.weight > 0 && reflex.patch) {
@@ -155,6 +156,7 @@ export class FaceController {
     this.getEmotions = () => ({})
     this.reflex = null
     this.gesture = null
+    this.sleepMode = 'awake'
     this.saccade = { x: 0, y: 0, until: 0 }
     this.blinkUntil = 0
     this.nextBlinkAt = 0
@@ -203,7 +205,18 @@ export class FaceController {
 
   triggerGesture(type, duration = 700, now = performance.now()) {
     if (!type || type === 'none') return
-    this.gesture = { type, start: now, end: now + duration }
+    const ms = type === 'yawn' ? Math.max(duration, 1800) : duration
+    this.gesture = { type, start: now, end: now + ms }
+  }
+
+  setSleepMode(mode, now = performance.now()) {
+    const prev = this.sleepMode
+    this.sleepMode = mode || 'awake'
+    if (prev === 'nap' && this.sleepMode === 'awake') {
+      // 从打盹惊醒：微微睁大眼并快速眨眼
+      this.setReflex({ eyeOpenL: 1.15, eyeOpenR: 1.15, headY: -8, zzz: 0 }, 700, now)
+      this.triggerBlink(now + 220)
+    }
   }
 
   setReflex(patch, duration = 1200, now = performance.now()) {
@@ -213,9 +226,16 @@ export class FaceController {
   _micro(now, emotions) {
     if (this.reducedMotion) return {}
     const t = now / 1000
+    const breathSpeed = this.sleepMode === 'nap' ? 0.75 : 1.45
+    const breathAmp = this.sleepMode === 'nap' ? 7 : 4.5
     const micro = {
-      headY: Math.sin(t * 1.45) * 4.5,
+      headY: Math.sin(t * breathSpeed) * breathAmp,
       headTilt: Math.sin(t * 0.55) * 0.8
+    }
+    if (this.sleepMode === 'nap') {
+      micro.blinkL = 0.08
+      micro.blinkR = 0.08
+      return micro
     }
 
     // 自适应眨眼（紧张更快，困倦更慢）
@@ -255,7 +275,7 @@ export class FaceController {
       micro.headY += 2.5
     }
 
-    // 一次性动作（nod / tilt / wink / look_away）
+    // 一次性动作（nod / tilt / wink / look_away / yawn）
     if (this.gesture) {
       if (now >= this.gesture.end) {
         this.gesture = null
@@ -268,6 +288,11 @@ export class FaceController {
         else if (this.gesture.type === 'look_away') {
           micro.pupilX = (micro.pupilX || 0) + env * 0.55
           micro.pupilY = (micro.pupilY || 0) - env * 0.25
+        } else if (this.gesture.type === 'yawn') {
+          micro.blinkL = 1 - env * 0.72
+          micro.blinkR = 1 - env * 0.72
+          micro.headY -= env * 10
+          micro.mouthOpen = env * 0.85
         }
       }
     }
@@ -334,7 +359,9 @@ export class FaceController {
     const dt = this.lastTime ? (now - this.lastTime) / 1000 : 1 / 60
     this.lastTime = now
     if (!document.hidden) {
-      const emotions = this.getEmotions(Date.now()) || {}
+      const emotions = { ...(this.getEmotions(Date.now()) || {}) }
+      if (this.sleepMode === 'nap') emotions.sleepy = Math.max(emotions.sleepy || 0, 0.95)
+      else if (this.sleepMode === 'drowsy') emotions.sleepy = Math.max(emotions.sleepy || 0, 0.55)
       const target = composeFace({
         emotions,
         state: this.state,

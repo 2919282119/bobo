@@ -92,4 +92,57 @@ export class Behavior {
         return false
     }
   }
+
+  // 行为原语执行器：消费大模型决策的 actions[] 列表。
+  executeActions(actions, { faceUI, agent, mind, say, observeClosely, now = Date.now() } = {}) {
+    const executed = []
+    if (!Array.isArray(actions)) return executed
+    for (const action of actions) {
+      if (!action || typeof action.tool !== 'string') continue
+      switch (action.tool) {
+        case 'speak':
+          if (action.text) {
+            mind?.markSpoke(now)
+            say?.({
+              text: action.text,
+              face: action.emotion || 'smile',
+              speech: { emotion: action.emotion || 'smile', instruction: action.instruction || '' }
+            }, 'prompt')
+            executed.push('speak')
+          }
+          break
+        case 'express':
+          agent?.dispatch('emotion', { type: action.emotion || 'calm', intensity: action.intensity ?? 0.5 }, now)
+          executed.push('express')
+          break
+        case 'gesture':
+          faceUI?.triggerGesture(action.type)
+          executed.push('gesture')
+          break
+        case 'gaze': {
+          const map = { user: [0.5, 0.5], away: [0.85, 0.35], up: [0.65, 0.15], down: [0.45, 0.85] }
+          faceUI?.setGaze(map[action.target] || [0.5, 0.5], false)
+          executed.push('gaze')
+          break
+        }
+        case 'observe_closely':
+          observeClosely?.(action.reason || '')
+          executed.push('observe_closely')
+          break
+        case 'remember_followup':
+          mind?.addFollowUp(action.topic, action.due_hours ?? 24, now)
+          executed.push('remember_followup')
+          break
+        case 'rest':
+          if (mind) mind.sleepMode = action.mode === 'nap' ? 'nap' : 'drowsy'
+          faceUI?.setSleepMode(action.mode === 'nap' ? 'nap' : 'drowsy')
+          executed.push('rest')
+          break
+        case 'stay_silent':
+          executed.push('stay_silent')
+          break
+      }
+    }
+    return executed
+  }
 }

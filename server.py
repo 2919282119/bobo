@@ -10,7 +10,7 @@ from contextlib import suppress
 import numpy as np
 from aiohttp import WSMsgType, web
 
-from app.companion import ROOT, VISUAL_PREFIX, create_client, proactive, respond
+from app.companion import ROOT, VISUAL_PREFIX, create_client, proactive, reflect, respond, think
 from app.persona import public_profile
 from app.speech import Segmenter, Speech
 from app.local_memory import LocalMemory
@@ -52,7 +52,12 @@ async def persona_info(request):
 
 async def chat(request):
     try:
-        handler = proactive if request.path == "/api/proactive" else respond
+        routes = {
+            "/api/proactive": proactive,
+            "/api/think": think,
+            "/api/reflect": reflect,
+        }
+        handler = routes.get(request.path, respond)
         data = await request.json()
         if handler is respond and MEMORY in request.app and isinstance(data, dict):
             await request.app[MEMORY].select(data)
@@ -240,6 +245,8 @@ def create_app(preload=False):
         app.on_startup.append(preload_voice)
     app.router.add_post("/api/chat", chat)
     app.router.add_post("/api/proactive", chat)
+    app.router.add_post("/api/think", chat)
+    app.router.add_post("/api/reflect", chat)
     app.router.add_post("/api/stream", stream_voice)
     app.router.add_post("/api/voice", voice)
     app.router.add_post("/api/look", look)

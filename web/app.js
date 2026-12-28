@@ -3,6 +3,7 @@ import { Behavior } from './behavior.mjs'
 import { Agent, currentMood } from './agent.mjs'
 import { FaceController } from './face.mjs'
 import { EventBus, EventDetector } from './events.mjs'
+import { Mind } from './mind.mjs'
 import { recall, remember } from './memory.mjs'
 import { camera, isVisualQuestion } from './camera.js'
 import { post, microphone, enableAudio, speak, silence, pauseSpeech, interruptProgress } from './devices.js'
@@ -25,21 +26,35 @@ const agent = new Agent(
 const behavior = new Behavior()
 const events = new EventBus()
 const detector = new EventDetector(events)
+const mind = new Mind(settings.remember && journal.mind)
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const faceUI = new FaceController(document.querySelector('#robot .face'), { reducedMotion: motion.matches })
 faceUI.getEmotions = now => agent.currentEmotions(now)
 faceUI.start()
+const visitEvent = mind.recordVisit()
 for (const type of ['loud_sound', 'pet', 'pet_shy', 'poke', 'approach']) {
-  events.on(type, event => behavior.handleReflex(event, {
-    faceUI,
-    agent,
-    pauseSpeech,
-    traits: agent.traits,
-    speaking: voiceState === 'playing'
-  }))
+  events.on(type, event => {
+    mind.onEvent(event)
+    behavior.handleReflex(event, {
+      faceUI,
+      agent,
+      pauseSpeech,
+      traits: agent.traits,
+      speaking: voiceState === 'playing'
+    })
+  })
+}
+for (const type of ['prolonged_frown', 'frequent_eye_rub', 'user_arrived', 'scene_changed', 'new_object']) {
+  events.on(type, event => {
+    mind.onEvent(event)
+    if (settings.smartPrompt) runThink(event)
+  })
 }
 fetch('/api/persona').then(r => r.ok ? r.json() : null).then(p => {
-  if (p?.traits) agent.traits = p.traits
+  if (p?.traits) {
+    agent.traits = p.traits
+    mind.traits = p.traits
+  }
 }).catch(() => {})
 let stopMic, cam, toastTimer, queuedClear
 let active = false, recording = false, offline = false
@@ -173,9 +188,14 @@ async function ask(parts, signal) {
 function saveJournal() {
   journal.feedback = agent.feedback
   journal.relationship = agent.relationship
+  journal.mind = mind.toJSON()
   if (settings.saveMood && settings.remember) journal.mood = agent.mood
   else delete journal.mood
   if (settings.remember) localStorage.setItem('bobo.journal', JSON.stringify(journal))
+}
+
+function wakeUp() {
+  if (mind.onUserInteraction()) faceUI.setSleepMode('awake')
 }
 
 function answer(parts, result) {
@@ -187,6 +207,7 @@ function answer(parts, result) {
   journal.messages.push({ user, reply: result.response, time: Date.now(), local: offline })
   if (journal.messages.length > 100) journal.messages.shift()
   journal.notes = remember(journal.notes, result.memory)
+  if (result.follow_up?.topic) mind.addFollowUp(result.follow_up.topic, result.follow_up.due_hours)
   saveJournal()
   if ($('panel').open && !$('journal').hidden) showJournal()
   if (action.gesture) faceUI.triggerGesture(action.gesture)
@@ -210,6 +231,7 @@ function deferPrompt(event = 'activity') {
 
 function send(text) {
   if (!text.trim()) return
+  wakeUp()
   deferPrompt('interrupt')
   enableAudio()
   const part = turns.start()
@@ -296,6 +318,7 @@ function onSpeech(event) {
     active = true
     if (!turns.pending.length && !voiceState) bubble('我在听，慢慢说。')
   } else if (event.type === 'start') {
+    wakeUp()
     deferPrompt('interrupt')
     recording = true
     voiceParts.push(turns.start())
@@ -511,8 +534,11 @@ function resetJournal() {
   voiceParts.length = 0
   turns.clear()
   agent.dispatch('clear')
+  mind.clear()
+  faceUI.setSleepMode('awake')
   delete journal.mood
   delete journal.feedback
+  delete journal.mind
   journal.messages.length = journal.notes.length = 0
   $('messages').replaceChildren()
   $('notes').replaceChildren()
@@ -588,11 +614,65 @@ async function checkIn(action) {
   say(action, 'prompt')
 }
 
+async function runThink(event) {
+  const now = Date.now()
+  if (!mind.shouldThink(event, {
+    busy: busy() || !!behavior.gestureTimer,
+    enabled: settings.proactive && settings.smartPrompt,
+    feedbackScore: agent.feedback.score,
+    now
+  })) return
+  const request = behavior.beginPrompt()
+  const signal = behavior.promptSignal
+  mind.markThoughtRequested(now)
+  try {
+    const info = await context('', signal, true)
+    const dueItems = mind.dueFollowUps(now)
+    const response = await post('think', {
+      ...info,
+      event,
+      drives: mind.drives,
+      thoughts: mind.thoughts.slice(-5).map(t => t.text),
+      follow_ups: dueItems.map(f => f.topic),
+      impressions: mind.impressions,
+      time_info: { hour: new Date(now).getHours(), sleep_mode: mind.sleepMode }
+    }, signal)
+    const result = await response.json()
+    if (result.local || !behavior.acceptPrompt(request, busy(), settings.proactive)) return
+    if (result.thought) mind.addThought(result.thought, Date.now())
+    if (event?.type === 'followup_due') {
+      for (const f of dueItems) mind.markFollowUpAsked(f.id)
+    }
+    behavior.executeActions(result.actions, {
+      faceUI, agent, mind, say,
+      observeClosely: () => { if (cam) cam.observe(new AbortController().signal, '看看眼前发生了什么').catch(() => {}) }
+    })
+    saveJournal()
+  } catch {
+    // 思考失败静默忽略，不打扰用户
+  }
+}
+
 setInterval(() => {
   if ($('panel').open && $('moods').open) showMood()
   const action = agent.dispatch('idle', { enabled: settings.proactive, busy: busy() || !!behavior.gestureTimer })
   if (action) checkIn(action)
 }, 2000)
+
+setInterval(() => {
+  const now = Date.now()
+  mind.tick({ present: !document.hidden, userMood: currentMood(agent.mood, now).user, now })
+  const localAct = mind.localIdleBehavior({ present: !document.hidden, busy: busy(), now })
+  if (localAct) {
+    behavior.executeActions([localAct], { faceUI, agent, mind, now })
+  }
+  if (settings.smartPrompt) {
+    const due = mind.dueFollowUps(now)
+    if (due.length) runThink({ type: 'followup_due', topics: due.map(f => f.topic) })
+    else if (visitEvent && now - mind.visits.at(-1)?.time < 45000) runThink(visitEvent)
+    else runThink({ type: 'drive_threshold' })
+  }
+}, 30000)
 
 preferences()
 update()

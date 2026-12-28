@@ -17,7 +17,8 @@ STYLES = {
 }
 LENGTHS = ("short", "normal", "long")
 EMOTIONS = ("joy", "shy", "surprise", "sad", "worry", "pout", "curious", "sleepy", "calm")
-GESTURES = ("none", "nod", "tilt", "wink", "look_away")
+GESTURES = ("none", "nod", "tilt", "wink", "look_away", "yawn")
+ACTION_TOOLS = ("speak", "express", "gesture", "gaze", "observe_closely", "remember_followup", "rest", "stay_silent")
 CONTEXT_RULES = """上下文与规则：
 history 是最近对话，notes 是已知偏好，episodes 是可能相关的较早经历。仅在贴切时自然提到，以最新自述为准。
 mood.user 与 mood.bobo 是上一轮后随时间变化的情绪线索。v 表示效价，a 表示活跃程度，范围均为 -1 到 1。
@@ -48,8 +49,27 @@ parts 是本轮按时间排序的多段表达，要合起来理解，只回答�
 "feedback":"positive 或 negative 或 neutral",
 "text_emotion":"简短线索","audio_emotion":"简短线索或空字符串","modal_conflict":false,
 "estimated_emotion":"简短描述或 unknown","uncertainty":"low 或 medium 或 high",
-"evidence":"一句简短的依据","memory":"本轮明确说出的称呼、长期偏好或要求记住的普通事实，最多一条。没有则空字符串"}
+"evidence":"一句简短的依据","memory":"本轮明确说出的称呼、长期偏好或要求记住的普通事实，最多一条。没有则空字符串",
+"follow_up":null}
+如果对方明确提到之后要发生、值得你惦记并在事后追问的事（如明天面试、后天考试、晚上去医院），follow_up 填 {"topic":"简短事项","due_hours":24}，否则填 null。
 memory 使用单一陈述短句，如“用户希望被称为小飞”“用户不再喜欢喝咖啡”。不保存临时情绪、隐私或推断，不重复已有记忆。"""
+THINK = """
+现在没有用户的新发言，是一个环境事件、驱力变化或到期惦记触发了你的思考。
+结合你的性格、当前驱力（social/curiosity/energy/concern）、世界状态、近期内心想法、惦记清单、对用户的印象和对话历史，先写一句简短真实的内心独白 thought，再自主决定要不要执行动作（可以什么都不做，选 stay_silent）。
+可用行为原语（actions 列表，最多 3 个）：
+- {"tool":"speak","text":"不超过40字的自然口语","emotion":"smile/joy/gentle/calm","instruction":"简短语气","length":"short 或 normal"}
+- {"tool":"express","emotion":"joy/shy/surprise/sad/worry/pout/curious/sleepy/calm","intensity":0.5}
+- {"tool":"gesture","type":"nod/tilt/wink/look_away/yawn"}
+- {"tool":"gaze","target":"user/away/up/down"}
+- {"tool":"observe_closely","reason":"想看清什么"}
+- {"tool":"remember_followup","topic":"事项","due_hours":24}
+- {"tool":"rest","mode":"drowsy 或 nap"}
+- {"tool":"stay_silent","reason":"简短原因"}
+如果用户在忙、想安静、已道别或刚表达反感，不要用 speak，优先 stay_silent 或轻量 express/rest。
+只输出一个 JSON 对象：{"thought":"简短内心想法","actions":[...]}。"""
+REFLECT = """
+根据最近的对话和已有印象，提炼或更新对用户的长期印象（最多 10 条，每条不超过 25 字），比如作息习惯、近期压力来源、沟通雷区或喜欢的话题。
+不要虚构没有依据的细节。只输出 JSON 对象：{"impressions":["印象1","印象2"]}。"""
 CHECK_IN = """
 现在没有新发言。结合最近的对话、情绪变化与反馈，决定此时主动开口是否对用户有帮助。
 如果用户想安静、已道别、刚表达反感或没有合适的话，response 给空字符串。
@@ -178,6 +198,14 @@ async def complete(client, observation, *, check_in=False, recent_openings=None,
             del result["bobo_emotion"]
     if "gesture" in result and result["gesture"] not in GESTURES:
         result["gesture"] = "none"
+    if "follow_up" in result:
+        fu = result["follow_up"]
+        if isinstance(fu, dict) and isinstance(fu.get("topic"), str) and fu["topic"].strip():
+            raw_h = fu.get("due_hours", 24)
+            hours = max(0.5, min(168.0, float(raw_h))) if isinstance(raw_h, (int, float)) else 24.0
+            result["follow_up"] = {"topic": fu["topic"].strip()[:40], "due_hours": round(hours, 1)}
+        else:
+            del result["follow_up"]
     if not check_in and result["response"]:
         tone = check_ai_tone(result["response"])
         if tone["flagged"]:
@@ -234,3 +262,118 @@ async def proactive(client, data):
     recent_openings = data.get("recent_openings") if isinstance(data.get("recent_openings"), list) else None
     result = await complete(client, observation, check_in=True, recent_openings=recent_openings)
     return result or {"local": True}
+
+
+def _sanitize_action(item):
+    if not isinstance(item, dict) or item.get("tool") not in ACTION_TOOLS:
+        return None
+    tool = item["tool"]
+    if tool == "speak":
+        text = str(item.get("text") or "").strip()[:120]
+        if not text:
+            return None
+        emotion = item.get("emotion") if item.get("emotion") in STYLES else "smile"
+        inst = str(item.get("instruction") or "").strip()[:80] or STYLES[emotion]
+        length = item.get("length") if item.get("length") in LENGTHS else "short"
+        return {"tool": "speak", "text": text, "emotion": emotion, "instruction": inst, "length": length}
+    if tool == "express":
+        emo = item.get("emotion") if item.get("emotion") in EMOTIONS else "calm"
+        raw_i = item.get("intensity", 0.5)
+        intensity = max(0.0, min(1.0, float(raw_i))) if isinstance(raw_i, (int, float)) else 0.5
+        return {"tool": "express", "emotion": emo, "intensity": round(intensity, 2)}
+    if tool == "gesture":
+        g = item.get("type") if item.get("type") in GESTURES and item.get("type") != "none" else None
+        return {"tool": "gesture", "type": g} if g else None
+    if tool == "gaze":
+        target = item.get("target") if item.get("target") in ("user", "away", "up", "down") else "user"
+        return {"tool": "gaze", "target": target}
+    if tool == "observe_closely":
+        return {"tool": "observe_closely", "reason": str(item.get("reason") or "").strip()[:60]}
+    if tool == "remember_followup":
+        topic = str(item.get("topic") or "").strip()[:40]
+        if not topic:
+            return None
+        raw_h = item.get("due_hours", 24)
+        hours = max(0.5, min(168.0, float(raw_h))) if isinstance(raw_h, (int, float)) else 24.0
+        return {"tool": "remember_followup", "topic": topic, "due_hours": round(hours, 1)}
+    if tool == "rest":
+        mode = item.get("mode") if item.get("mode") in ("drowsy", "nap") else "drowsy"
+        return {"tool": "rest", "mode": mode}
+    return {"tool": "stay_silent", "reason": str(item.get("reason") or "").strip()[:60]}
+
+
+async def think(client, data):
+    """事件驱动的内心独白与行为原语决策。"""
+    if not client:
+        return {"local": True}
+    observation = context(data)
+    for key in ("event", "drives", "world", "thoughts", "follow_ups", "impressions", "time_info"):
+        if key in data and data[key]:
+            observation[key] = data[key]
+    system_prompt = compile_prompt(
+        persona_bias=observation.get("persona", "warm"),
+        relationship=observation.get("relationship"),
+        recent_openings=data.get("recent_openings") if isinstance(data.get("recent_openings"), list) else None,
+    )
+    try:
+        completion = await client.chat.completions.create(
+            model="deepseek-flash",
+            messages=[
+                {"role": "system", "content": system_prompt + CONTEXT_RULES + THINK},
+                {"role": "user", "content": json.dumps(observation, ensure_ascii=False)}
+            ],
+            response_format={"type": "json_object"},
+            extra_body={"thinking": {"type": "disabled"}},
+            temperature=0.6,
+            max_tokens=360
+        )
+        raw = json.loads(completion.choices[0].message.content)
+    except (APIError, ValueError, TypeError, IndexError) as error:
+        print("DeepSeek 思考暂不可用", type(error).__name__)
+        return {"local": True}
+    if not isinstance(raw, dict):
+        return {"local": True}
+    thought = str(raw.get("thought") or "").strip()[:120]
+    actions = [
+        clean for item in (raw.get("actions") or [])[:3]
+        if (clean := _sanitize_action(item)) is not None
+    ]
+    if not actions:
+        actions = [{"tool": "stay_silent", "reason": ""}]
+    return {"thought": thought, "actions": actions, "local": False}
+
+
+async def reflect(client, data):
+    """将近期对话总结为对用户的长期印象（最多 10 条）。"""
+    if not client:
+        return {"local": True}
+    history = data.get("history", [])[-20:]
+    if not history:
+        return {"impressions": data.get("impressions", [])[:10], "local": False}
+    payload = {
+        "history": history,
+        "notes": data.get("notes", [])[-20:],
+        "impressions": data.get("impressions", [])[:10],
+    }
+    system_prompt = compile_prompt(persona_bias=data.get("persona", "warm"))
+    try:
+        completion = await client.chat.completions.create(
+            model="deepseek-flash",
+            messages=[
+                {"role": "system", "content": system_prompt + REFLECT},
+                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}
+            ],
+            response_format={"type": "json_object"},
+            extra_body={"thinking": {"type": "disabled"}},
+            temperature=0.3,
+            max_tokens=300
+        )
+        raw = json.loads(completion.choices[0].message.content)
+    except (APIError, ValueError, TypeError, IndexError) as error:
+        print("DeepSeek 反思暂不可用", type(error).__name__)
+        return {"local": True}
+    items = [
+        str(x).strip()[:40] for x in (raw.get("impressions") or [])
+        if isinstance(x, str) and x.strip()
+    ][:10]
+    return {"impressions": items, "local": False}
