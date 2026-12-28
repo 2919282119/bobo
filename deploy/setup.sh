@@ -53,6 +53,9 @@ if [ ! -d ".models/vision-runtime/mediapipe" ]; then
     "mediapipe==0.10.21" "protobuf==4.25.8" "opencv-python-headless==4.12.0.88" "absl-py==2.3.1"
 fi
 
+# 清理 uv wheel 缓存，为 50GB 数据盘腾出空间
+uv cache clean >/dev/null 2>&1 || true
+
 echo "==> [6/6] 下载模型权重到数据盘"
 .models/core-env/bin/python -X utf8 - <<'PY'
 import os
@@ -87,14 +90,21 @@ else:
     print(f"Exists: {bge_dir}", flush=True)
 PY
 
-# HuggingFace 走国内镜像；Google Storage 文件尝试 AutoDL 学术加速
+# HuggingFace 走国内镜像（自带 3 次重试防 502）；Google Storage 文件尝试 AutoDL 学术加速
 export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
 
-.models/core-env/bin/python -X utf8 - <<'PY'
+for i in 1 2 3; do
+  if .models/core-env/bin/python -X utf8 - <<'PY'
 from huggingface_hub import snapshot_download
 print("Checking HuggingFaceTB/SmolVLM2-500M-Video-Instruct ...", flush=True)
 snapshot_download("HuggingFaceTB/SmolVLM2-500M-Video-Instruct")
 PY
+  then
+    break
+  fi
+  echo "hf-mirror 偶发错误，5 秒后重试 ($i/3)..."
+  sleep 5
+done
 
 if [ -f "/etc/network_turbo" ]; then
   # shellcheck disable=SC1091
