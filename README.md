@@ -2,7 +2,7 @@
 
 ## 服务器部署（推荐）
 
-所有模型运行在租用的 GPU 服务器上（当前为 AutoDL RTX 4090 48 GB），笔记本只需浏览器和 SSH。整体方案见 [docs/bobo_master_plan.md](docs/bobo_master_plan.md)。
+所有模型运行在租用的 GPU 服务器上（当前为 AutoDL RTX 4090 48 GB），笔记本只需浏览器和 SSH。整体方案见 [docs/bobo_master_plan.md](docs/bobo_master_plan.md)，部署遇到问题先看 [docs/deploy_troubleshooting.md](docs/deploy_troubleshooting.md)。
 
 **服务器端**（代码放在 `/root/autodl-tmp/bobo`，环境、缓存和模型全部在数据盘）：
 
