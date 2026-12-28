@@ -20,7 +20,7 @@
 - [x] **P1 人格、去 AI 腔、评测基础**（`v0.3-p1-persona`）
 - [x] **P2 情绪与表情**（`v0.4-p2-emotion-face`）
 - [ ] **P3 反射、仲裁与对话节奏**（本地反射部分已完成 `v0.5-p3-reflex`，流式 ASR 留到上服务器）
-- [ ] **P4 视觉理解**
+- [ ] **P4 视觉理解**（前后端代码与部署脚本已写完并测通；服务器 `vllm-env` 已装完，待开机续传 Qwen3-VL-8B 并联调）
 - [ ] **P5 内在驱动与关系**（大脑与作息部分已完成 `v0.6-p5-mind`，剩余天气 API 与外部视觉/声音事件接入）
 - [ ] **P6 声音**（可与 P2～P5 并行）
 - [ ] **P7 打磨**
@@ -66,10 +66,12 @@
 
 ## P4 视觉理解
 
-- [ ] vLLM 部署 Qwen3-VL，`/api/scene`
-- [ ] 浏览器 Face Landmarker：视线、对视、快信号；移除 `/api/gaze` 和 SmolVLM2
-- [ ] 关键帧调度 + `WorldState`
-- [ ] 人脸识别（认得你）、识别你在做什么
+- [x] `app/scene.py` 场景理解代理、`POST /api/scene`、`/api/see` 优先计数 + Qwen3-VL
+- [x] `web/world.mjs` 世界状态、64×48 帧差变化检测、关键帧限流、用户在忙判断
+- [x] `deploy/setup_vllm.sh` 与 `deploy/start_vllm.sh`（vLLM 环境已在服务器装完）
+- [ ] 开机续传 Qwen3-VL-8B-Instruct（约 17.5 GB），启动 `start_vllm.sh` 实测看图速度与准确率
+- [ ] 浏览器 Face Landmarker 30 fps 视线与对视替换 `/api/gaze`
+- [ ] 人脸识别（认得你）
 
 ## P5 内在驱动与关系
 

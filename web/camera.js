@@ -1,4 +1,5 @@
 import { post } from './devices.js'
+import { frameDiff, shouldSendKeyframe } from './world.mjs'
 
 const interval = 2000
 
@@ -20,14 +21,15 @@ export function isVisualQuestion(query = '') {
     /这件衣服.{0,4}颜色|我.{0,5}戴.{0,5}眼镜(吗|没|了没)/.test(text)
 }
 
-export function camera(video, status, close, onGesture, onGaze) {
+export function camera(video, status, close, onGesture, onGaze, onScene) {
   const session = new AbortController()
   const { signal } = session
   let track, timer, pending, frameController, inspection
   let gazeTimer, tracking, lastSeen = 0
   let resultUntil = 0
   let lastQuestion = '', askedAt = 0
-  let ready = false, latest = null, stable = ''
+  let ready = false, useVlm = false, latest = null, stable = ''
+  let prevGray = null, lastSceneAt = -Infinity, prevScene = null, prevSummary = ''
 
   function hasFrame() {
     return ready && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0
@@ -42,7 +44,68 @@ export function camera(video, status, close, onGesture, onGaze) {
     return canvas
   }
 
+  function sampleGray() {
+    const canvas = document.createElement('canvas')
+    canvas.width = 64
+    canvas.height = 48
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    ctx.drawImage(video, 0, 0, 64, 48)
+    const rgba = ctx.getImageData(0, 0, 64, 48).data
+    const gray = new Uint8Array(64 * 48)
+    for (let i = 0, j = 0; i < gray.length; i++, j += 4) {
+      gray[i] = (rgba[j] * 77 + rgba[j + 1] * 150 + rgba[j + 2] * 29) >> 8
+    }
+    return gray
+  }
+
+  async function captureScene(force = false) {
+    const at = Date.now()
+    const gray = sampleGray()
+    const diff = frameDiff(prevGray, gray)
+    const changed = diff >= 0.065
+    if (!force && !shouldSendKeyframe({ changed, lastSentAt: lastSceneAt, now: at })) {
+      return latest?.visual || ''
+    }
+    prevGray = gray
+    lastSceneAt = at
+    frameController = new AbortController()
+    const frameSignal = AbortSignal.any([signal, frameController.signal, AbortSignal.timeout(9000)])
+    try {
+      const image = snapshot(640, 640).toDataURL('image/jpeg', .78).split(',')[1]
+      if (!image || frameSignal.aborted) return ''
+      const response = await fetch('/api/scene', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          image,
+          prev_summary: prevSummary,
+          prev_scene: prevScene,
+          trigger: force ? 'manual' : changed ? 'scene_diff' : 'heartbeat'
+        }),
+        signal: frameSignal
+      })
+      if (!response.ok) throw new Error('scene ' + response.status)
+      const data = await response.json()
+      if (frameSignal.aborted || document.hidden) return ''
+      prevScene = data.scene || null
+      prevSummary = data.visual || ''
+      latest = { visual: prevSummary, at: Date.now() }
+      if (Date.now() >= resultUntil) {
+        const label = data.scene?.user?.activity || data.scene?.salient || 'Qwen3-VL 感知中'
+        status(label.length > 11 ? label.slice(0, 10) + '…' : label)
+      }
+      onScene?.(data)
+      return prevSummary
+    } catch {
+      if (!signal.aborted && !frameController.signal.aborted && Date.now() >= resultUntil) {
+        status('视觉暂不可用，正在重试')
+      }
+      return latest?.visual || ''
+    }
+  }
+
   async function capture() {
+    if (useVlm) return captureScene(false)
     const at = Date.now()
     frameController = new AbortController()
     const frameSignal = AbortSignal.any([signal, frameController.signal, AbortSignal.timeout(2500)])
@@ -154,9 +217,9 @@ export function camera(video, status, close, onGesture, onGaze) {
       stable = ''
       status('感知已暂停')
     } else if (ready) {
-      status('本机感知中')
+      status(useVlm ? 'Qwen3-VL 感知中' : '本机感知中')
       sample()
-      timer = setInterval(sample, interval)
+      timer = setInterval(sample, useVlm ? 1000 : interval)
     } else {
       status('正在加载感知模型')
     }
@@ -189,7 +252,8 @@ export function camera(video, status, close, onGesture, onGaze) {
       document.addEventListener('visibilitychange', visibility, { signal })
       visibility()
       try {
-        await post('look', new Blob(), signal)
+        const warmup = await post('look', new Blob(), signal)
+        useVlm = warmup.headers?.get?.('x-bobo-vlm') === '1'
       } catch {
         if (!signal.aborted) status('看图模型不可用')
         return

@@ -12,6 +12,7 @@ from aiohttp import WSMsgType, web
 
 from app.companion import ROOT, VISUAL_PREFIX, create_client, proactive, reflect, respond, think
 from app.persona import public_profile
+from app.scene import SceneAnalyzer, extract_scene_events, summarize_scene
 from app.speech import Segmenter, Speech
 from app.local_memory import LocalMemory
 from app.streaming import VoiceEngine, speech_request
@@ -25,6 +26,7 @@ CLIENT = web.AppKey("client")
 MEMORY = web.AppKey("memory", LocalMemory)
 ENGINE = web.AppKey("engine", VoiceEngine)
 VISION = web.AppKey("vision", Vision)
+SCENE = web.AppKey("scene", SceneAnalyzer)
 VISION_POOL = web.AppKey("vision_pool", ThreadPoolExecutor)
 GAZE_POOL = web.AppKey("gaze_pool", ThreadPoolExecutor)
 GAZE = web.AppKey("gaze", Gaze)
@@ -114,8 +116,34 @@ async def gaze(request):
     return web.json_response(target, headers={"Cache-Control": "no-store"})
 
 
+async def scene_understand(request):
+    """P4 场景理解：接收关键帧 JPEG，调用 vLLM Qwen3-VL 返回结构化场景、中文摘要与变化事件。"""
+    try:
+        data = await request.clone(client_max_size=2 * 1024 * 1024).json()
+        jpeg = base64.b64decode(data["image"], validate=True)
+        if not jpeg:
+            raise ValueError
+    except (TypeError, KeyError, ValueError, AttributeError):
+        raise web.HTTPBadRequest()
+    analyzer = request.app[SCENE]
+    prev_summary = str(data.get("prev_summary") or "")[:300]
+    prev_scene = data.get("prev_scene") if isinstance(data.get("prev_scene"), dict) else None
+    trigger = str(data.get("trigger") or "")[:60]
+    question = str(data.get("question") or "")[:300]
+    scene = await analyzer.analyze(jpeg, prev_summary=prev_summary, trigger=trigger, question=question)
+    if scene is None:
+        raise web.HTTPServiceUnavailable()
+    visual = summarize_scene(scene)
+    events = extract_scene_events(prev_scene, scene)
+    return web.json_response(
+        {"scene": scene, "visual": visual, "events": events},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 async def look(request):
     vision = request.app[VISION]
+    analyzer = request.app[SCENE]
     inspect_frame = request.path == "/api/see"
     if inspect_frame:
         try:
@@ -127,12 +155,26 @@ async def look(request):
                 raise ValueError
         except (TypeError, KeyError, ValueError, AttributeError):
             raise web.HTTPBadRequest()
+        # 优先使用本地精确计数（人数、手指）；一般看图优先走 Qwen3-VL，未就绪时回退旧路径。
+        if analyzer.check_health_sync():
+            counted = await asyncio.get_running_loop().run_in_executor(
+                request.app[VISION_POOL], vision.inspect_counts, jpeg, question
+            )
+            if counted:
+                cue = VISUAL_PREFIX + counted
+            else:
+                scene = await analyzer.analyze(jpeg, question=question)
+                answer = (scene.get("answer") or summarize_scene(scene)) if scene else ""
+                cue = VISUAL_PREFIX + (answer or "无法确认，画面没有识别清楚。")
+            return web.json_response({"visual": cue}, headers={"Cache-Control": "no-store"})
         work = (vision.inspect, jpeg, question)
     elif request.method == "DELETE":
         work = (vision.close,)
         jpeg = b""
     else:
         jpeg = await request.read()
+        if not jpeg and analyzer.check_health_sync():
+            return web.json_response({"visual": "", "vlm": True}, headers={"Cache-Control": "no-store", "X-Bobo-VLM": "1"})
         work = (vision.describe, jpeg) if jpeg else (vision.load,)
     try:
         cue = await asyncio.get_running_loop().run_in_executor(
@@ -210,6 +252,7 @@ async def listen(request):
 async def models(app):
     app[CLIENT] = create_client()
     app[VISION] = Vision()
+    app[SCENE] = SceneAnalyzer()
     app[GAZE] = Gaze()
     with ThreadPoolExecutor(1) as speech_pool, ThreadPoolExecutor(1) as vision_pool, ThreadPoolExecutor(1) as gaze_pool:
         app[GAZE_POOL] = gaze_pool
@@ -218,6 +261,7 @@ async def models(app):
         app[SPEECH] = asyncio.get_running_loop().run_in_executor(speech_pool, Speech)
         yield
         await app[ENGINE].close()
+        await app[SCENE].close()
         if app[CLIENT]:
             await app[CLIENT].close()
         loop = asyncio.get_running_loop()
@@ -250,6 +294,7 @@ def create_app(preload=False):
     app.router.add_post("/api/stream", stream_voice)
     app.router.add_post("/api/voice", voice)
     app.router.add_post("/api/look", look)
+    app.router.add_post("/api/scene", scene_understand)
     app.router.add_post("/api/gaze", gaze)
     app.router.add_post("/api/see", look)
     app.router.add_delete("/api/look", look)

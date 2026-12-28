@@ -4,6 +4,7 @@ import { Agent, currentMood } from './agent.mjs'
 import { FaceController } from './face.mjs'
 import { EventBus, EventDetector } from './events.mjs'
 import { Mind } from './mind.mjs'
+import { WorldState } from './world.mjs'
 import { recall, remember } from './memory.mjs'
 import { camera, isVisualQuestion } from './camera.js'
 import { post, microphone, enableAudio, speak, silence, pauseSpeech, interruptProgress } from './devices.js'
@@ -27,6 +28,7 @@ const behavior = new Behavior()
 const events = new EventBus()
 const detector = new EventDetector(events)
 const mind = new Mind(settings.remember && journal.mind)
+const world = new WorldState()
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const faceUI = new FaceController(document.querySelector('#robot .face'), { reducedMotion: motion.matches })
 faceUI.getEmotions = now => agent.currentEmotions(now)
@@ -366,6 +368,7 @@ function closeCamera(error) {
   behavior.stopGesture()
   cam?.stop()
   cam = null
+  world.clear()
   sensors()
   $('preview').hidden = true
   $('cameraBtn').setAttribute('aria-pressed', 'false')
@@ -386,6 +389,18 @@ function onGesture(visual) {
   }
 }
 
+function onSceneUpdate({ scene, visual, events: sceneEvents = [] }) {
+  world.update(scene, visual)
+  const now = Date.now()
+  if (scene) {
+    detector.feedPresence(!!scene.present, null, now)
+    const desc = `${scene.user?.expression || ''} ${scene.user?.posture || ''} ${scene.salient || ''}`
+    detector.feedFrown(/皱眉|不悦|愁/.test(desc), now)
+    if (/揉眼|揉眼睛/.test(desc)) detector.feedEyeRub(now)
+  }
+  for (const ev of sceneEvents) events.emit(ev.type, ev, now)
+}
+
 $('cameraBtn').onclick = () => {
   deferPrompt()
   if (cam) return closeCamera()
@@ -393,7 +408,7 @@ $('cameraBtn').onclick = () => {
   $('cameraBtn').setAttribute('aria-pressed', 'true')
   $('preview').hidden = false
   $('cameraStatus').textContent = '等待摄像头授权'
-  cam = camera($('video'), status => $('cameraStatus').textContent = status, closeCamera, onGesture, trackFace)
+  cam = camera($('video'), status => $('cameraStatus').textContent = status, closeCamera, onGesture, trackFace, onSceneUpdate)
   sensors()
 }
 $('closeCam').onclick = () => closeCamera()
@@ -617,7 +632,7 @@ async function checkIn(action) {
 async function runThink(event) {
   const now = Date.now()
   if (!mind.shouldThink(event, {
-    busy: busy() || !!behavior.gestureTimer,
+    busy: busy() || world.userBusy || !!behavior.gestureTimer,
     enabled: settings.proactive && settings.smartPrompt,
     feedbackScore: agent.feedback.score,
     now
@@ -632,6 +647,7 @@ async function runThink(event) {
       ...info,
       event,
       drives: mind.drives,
+      world: world.toContext(),
       thoughts: mind.thoughts.slice(-5).map(t => t.text),
       follow_ups: dueItems.map(f => f.topic),
       impressions: mind.impressions,

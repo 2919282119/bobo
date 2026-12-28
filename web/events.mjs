@@ -67,9 +67,9 @@ export class EventDetector {
     return null
   }
 
-  // 鼠标在头顶区域（归一化 y <= 0.36, x 在 0.2..0.8）滑动累积距离触发抚摸；连续抚摸触发害羞躲开。
+  // 鼠标在头顶区域（归一化 y <= 0.45, x 在 0.15..0.85）滑动累积距离触发抚摸；连续抚摸触发害羞躲开。
   feedPointerMove(normX, normY, now = Date.now()) {
-    const onHead = normY >= 0 && normY <= 0.36 && normX >= 0.2 && normX <= 0.8
+    const onHead = normY >= 0 && normY <= 0.45 && normX >= 0.15 && normX <= 0.85
     if (!onHead) {
       this.petDist = 0
       this.lastPetPos = null

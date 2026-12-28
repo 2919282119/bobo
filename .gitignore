@@ -2,6 +2,8 @@
 remote.env
 autoDL.txt
 bobo.log
+vllm.log
+setup_vllm.log
 __pycache__/
 .venv/
 .models/

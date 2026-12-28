@@ -119,6 +119,22 @@ class Vision:
         )
         return GESTURES.get(action, "")
 
+    def inspect_counts(self, jpeg: bytes, question: str) -> str | None:
+        """精确计数（人数、人脸数、手指数）仍由本地 MediaPipe / YuNet 完成。"""
+        image = read_frame(jpeg)
+        if image is None:
+            return "无法确认，画面不完整或分辨率太低。"
+        text = re.sub(r"[\s，。！？、,.!?~～]", "", question)
+        people = re.search(r"(几|多少)(个|位|张)?(人|脸)|人数|看[得不]?[到见清]我了?吗$", text)
+        fingers = re.search(r"手指|指头|手势|手[上里中]的?数字|伸[出了]|举起几|比[划了的着几多个出]|在比"
+                            r"|[这那]个?是(数字)?几(根)?[呀呢啊吗]?$", text)
+        answers = []
+        if people:
+            answers.append(self.counters.count_people(image, faces_only="脸" in text))
+        if fingers:
+            answers.append(self.counters.fingers(image))
+        return "".join(answers) if answers else None
+
     def inspect(self, jpeg: bytes, question: str) -> str:
         image = read_frame(jpeg)
         if image is None:
