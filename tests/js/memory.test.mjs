@@ -56,9 +56,9 @@ test('仅替换同一偏好对象及明确的最喜欢类别', () => {
   assert.deepEqual(remember(notes, '喜欢喝茶'), [...notes.slice(1), '喜欢喝茶'])
 })
 
-test('记忆不重复入库，拒绝空值，最多保留二十条', () => {
-  const notes = Array.from({ length: 20 }, (_, i) => '事实' + i)
+test('记忆不重复入库，拒绝空值，最多保留四十条', () => {
+  const notes = Array.from({ length: 40 }, (_, i) => '事实' + i)
   for (const memory of [null, '  ', {}]) assert.deepEqual(remember(notes, memory), notes)
-  assert.deepEqual(remember(notes, '事实19'), notes)
-  assert.deepEqual(remember(notes, '事实20'), [...notes.slice(1), '事实20'])
+  assert.deepEqual(remember(notes, '事实39'), notes)
+  assert.deepEqual(remember(notes, '事实40'), [...notes.slice(1), '事实40'])
 })

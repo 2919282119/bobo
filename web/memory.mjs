@@ -74,5 +74,5 @@ function noteKey(note) {
 export function remember(notes, memory) {
   if (typeof memory !== 'string' || !memory.trim()) return notes
   const key = noteKey(memory)
-  return [...notes.filter(note => noteKey(note) !== key), memory.trim()].slice(-20)
+  return [...notes.filter(note => noteKey(note) !== key), memory.trim()].slice(-40)
 }
