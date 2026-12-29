@@ -1,5 +1,6 @@
 import { post } from './devices.js'
 import { frameDiff, shouldSendKeyframe } from './world.mjs'
+import { NaturalGaze, createFaceTracker } from './perception.mjs'
 
 const interval = 2000
 
@@ -21,11 +22,12 @@ export function isVisualQuestion(query = '') {
     /这件衣服.{0,4}颜色|我.{0,5}戴.{0,5}眼镜(吗|没|了没)/.test(text)
 }
 
-export function camera(video, status, close, onGesture, onGaze, onScene) {
+export function camera(video, status, close, onGesture, onGaze, onScene, onSignals) {
   const session = new AbortController()
   const { signal } = session
   let track, timer, pending, frameController, inspection
-  let gazeTimer, tracking, lastSeen = 0
+  let gazeTimer, gazeRaf = 0, tracking, lastSeen = 0, faceTracker = null
+  const naturalGaze = new NaturalGaze()
   let resultUntil = 0
   let lastQuestion = '', askedAt = 0
   let ready = false, useVlm = false, latest = null, stable = ''
@@ -198,15 +200,50 @@ export function camera(video, status, close, onGesture, onGaze, onScene) {
     }
   }
 
+  function localGazeLoop(now) {
+    if (signal.aborted || document.hidden || !faceTracker) {
+      gazeRaf = 0
+      return
+    }
+    if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0 && now - lastSeen >= 33) {
+      try {
+        const sig = faceTracker.detect(video, now)
+        const wallNow = Date.now()
+        if (sig) {
+          lastSeen = now
+          const target = naturalGaze.apply(sig.gaze, sig.lookingAtScreen, wallNow)
+          onGaze?.(target, '本地 30fps 跟随')
+          onSignals?.(sig, wallNow)
+        } else if (now - lastSeen > 450) {
+          onGaze?.(null, '未检测到人脸')
+          onSignals?.(null, wallNow)
+        }
+      } catch {
+        // 单帧异常忽略
+      }
+    }
+    gazeRaf = requestAnimationFrame(localGazeLoop)
+  }
+
   function pauseGaze() {
     clearInterval(gazeTimer)
+    if (gazeRaf) {
+      cancelAnimationFrame(gazeRaf)
+      gazeRaf = 0
+    }
     tracking?.abort()
     onGaze?.(null, document.hidden ? '已暂停' : '等待画面')
   }
 
   function visibility() {
     pauseGaze()
-    if (onGaze && !document.hidden) gazeTimer = setInterval(follow, 66)
+    if (onGaze && !document.hidden) {
+      if (faceTracker && typeof requestAnimationFrame === 'function') {
+        gazeRaf = requestAnimationFrame(localGazeLoop)
+      } else {
+        gazeTimer = setInterval(follow, 66)
+      }
+    }
     clearInterval(timer)
     track.enabled = !document.hidden
     if (document.hidden) {
@@ -229,6 +266,8 @@ export function camera(video, status, close, onGesture, onGaze, onScene) {
     if (signal.aborted) return
     session.abort()
     pauseGaze()
+    faceTracker?.close?.()
+    faceTracker = null
     clearInterval(timer)
     if (track) {
       track.onended = null
@@ -251,6 +290,14 @@ export function camera(video, status, close, onGesture, onGaze, onScene) {
       }
       document.addEventListener('visibilitychange', visibility, { signal })
       visibility()
+      if (onGaze) {
+        createFaceTracker().then(tracker => {
+          if (!tracker) return
+          if (signal.aborted) return tracker.close()
+          faceTracker = tracker
+          visibility()
+        })
+      }
       try {
         const warmup = await post('look', new Blob(), signal)
         useVlm = warmup.headers?.get?.('x-bobo-vlm') === '1'

@@ -401,6 +401,22 @@ function onSceneUpdate({ scene, visual, events: sceneEvents = [] }) {
   for (const ev of sceneEvents) events.emit(ev.type, ev, now)
 }
 
+let lastSmileMimic = 0
+function onFaceSignals(sig, now) {
+  if (!sig) {
+    detector.feedPresence(false, null, now)
+    detector.feedFrown(false, now)
+    return
+  }
+  detector.feedPresence(true, sig.faceSize, now)
+  detector.feedFrown(sig.frown > 0.45, now)
+  // 表情模仿：用户对你笑时，Bobo 回一个轻笑（冷却 6 秒）
+  if (sig.smile > 0.55 && now - lastSmileMimic > 6000 && !busy()) {
+    lastSmileMimic = now
+    agent.dispatch('emotion', { type: 'joy', intensity: 0.45 }, now)
+  }
+}
+
 $('cameraBtn').onclick = () => {
   deferPrompt()
   if (cam) return closeCamera()
@@ -408,7 +424,7 @@ $('cameraBtn').onclick = () => {
   $('cameraBtn').setAttribute('aria-pressed', 'true')
   $('preview').hidden = false
   $('cameraStatus').textContent = '等待摄像头授权'
-  cam = camera($('video'), status => $('cameraStatus').textContent = status, closeCamera, onGesture, trackFace, onSceneUpdate)
+  cam = camera($('video'), status => $('cameraStatus').textContent = status, closeCamera, onGesture, trackFace, onSceneUpdate, onFaceSignals)
   sensors()
 }
 $('closeCam').onclick = () => closeCamera()

@@ -26,19 +26,16 @@ from pathlib import Path
 from modelscope import snapshot_download
 
 target = Path.cwd() / ".models/qwen3-vl-8b"
-if (target / "config.json").is_file() and list(target.glob("*.safetensors")):
-    print(f"Exists: {target}", flush=True)
+for repo in ("Qwen/Qwen3-VL-8B-Instruct", "Qwen/Qwen2.5-VL-7B-Instruct"):
+    try:
+        print(f"Downloading / resuming {repo} -> {target}", flush=True)
+        snapshot_download(repo, local_dir=str(target))
+        print(f"Downloaded {repo}", flush=True)
+        break
+    except Exception as e:
+        print(f"Failed {repo}: {e}", flush=True)
 else:
-    for repo in ("Qwen/Qwen3-VL-8B-Instruct", "Qwen/Qwen2.5-VL-7B-Instruct"):
-        try:
-            print(f"Downloading {repo} -> {target}", flush=True)
-            snapshot_download(repo, local_dir=str(target))
-            print(f"Downloaded {repo}", flush=True)
-            break
-        except Exception as e:
-            print(f"Failed {repo}: {e}", flush=True)
-    else:
-        raise SystemExit("All VLM repos failed")
+    raise SystemExit("All VLM repos failed")
 PY
 
 echo "==> vLLM 与视觉模型就绪！运行 bash deploy/start_vllm.sh 启动视觉服务。"

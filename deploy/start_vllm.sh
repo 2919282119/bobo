@@ -20,16 +20,8 @@ if tmux has-session -t "$SESSION" 2>/dev/null; then
 fi
 
 # 48GB 卡预留 0.55 (~26GB) 给 Qwen3-VL-8B BF16，其余留给 TTS (5GB) 和 ASR (1.5GB)
-CMD="source '$SCRIPT_DIR/env.sh' && exec '$VLLM_BIN' serve '$MODEL_DIR' \
-  --served-model-name bobo-vlm \
-  --host 127.0.0.1 --port 8000 \
-  --max-model-len 8192 \
-  --limit-mm-per-prompt '{\"image\": 4}' \
-  --gpu-memory-utilization 0.55 \
-  --disable-log-requests \
-  2>&1 | tee -a '$BOBO_ROOT/vllm.log'"
-
-tmux new-session -d -s "$SESSION" "bash -lc \"$CMD\""
+: > "$BOBO_ROOT/vllm.log"
+tmux new-session -d -s "$SESSION" bash -c "source '$SCRIPT_DIR/env.sh' && exec '$VLLM_BIN' serve '$MODEL_DIR' --served-model-name bobo-vlm --host 127.0.0.1 --port 8000 --max-model-len 8192 --limit-mm-per-prompt '{\"image\":4}' --gpu-memory-utilization 0.55 --no-enable-log-requests 2>&1 | tee -a '$BOBO_ROOT/vllm.log'"
 echo "正在后台启动 vLLM (bobo-vlm @ 127.0.0.1:8000)..."
 for i in $(seq 1 90); do
   if curl -fsS -o /dev/null http://127.0.0.1:8000/health 2>/dev/null; then

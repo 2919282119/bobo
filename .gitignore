@@ -1,6 +1,7 @@
 .env
 remote.env
 autoDL.txt
+.idea/
 bobo.log
 vllm.log
 setup_vllm.log
