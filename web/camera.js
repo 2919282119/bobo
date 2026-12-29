@@ -64,8 +64,9 @@ export function camera(video, status, close, onGesture, onGaze, onScene, onSigna
     const at = Date.now()
     const gray = sampleGray()
     const diff = frameDiff(prevGray, gray)
-    const changed = diff >= 0.065
-    if (!force && !shouldSendKeyframe({ changed, lastSentAt: lastSceneAt, now: at })) {
+    // 降低像素差阈值到 0.032，并将静默心跳缩短到 18 秒，确保皱眉/微笑/动作变化能及时传给决策层
+    const changed = diff >= 0.032
+    if (!force && !shouldSendKeyframe({ changed, lastSentAt: lastSceneAt, now: at, minIntervalMs: 4500, heartbeatMs: 18000 })) {
       return latest?.visual || ''
     }
     prevGray = gray

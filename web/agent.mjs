@@ -28,6 +28,17 @@ export function currentEmotions(previous, now = Date.now()) {
   return { values, time: now }
 }
 
+const OPPOSING_EMOTIONS = {
+  joy: ['angry', 'sad', 'worry', 'pout'],
+  angry: ['joy', 'shy', 'calm', 'sleepy'],
+  pout: ['joy', 'calm'],
+  sad: ['joy', 'curious'],
+  worry: ['joy', 'curious'],
+  curious: ['sleepy', 'calm'],
+  surprise: ['sleepy', 'calm'],
+  shy: ['angry', 'sad']
+}
+
 export function applyEmotion(previous, type, intensity = 0.5, now = Date.now(), traits = null) {
   const state = currentEmotions(previous, now)
   if (!EMOTION_HALF_LIFE_SEC[type]) return state
@@ -35,6 +46,14 @@ export function applyEmotion(previous, type, intensity = 0.5, now = Date.now(), 
     ? 0.85 + traits.neuroticism * 0.3
     : 1
   const target = Math.max(0, Math.min(1, intensity * scale))
+  // 压制互斥旧情绪，防止新旧情绪正负抵消导致「扑克脸」
+  for (const opp of OPPOSING_EMOTIONS[type] || []) {
+    if (state.values[opp]) {
+      const next = state.values[opp] * (1 - 0.75 * target)
+      if (next < 0.04) delete state.values[opp]
+      else state.values[opp] = Math.round(next * 1000) / 1000
+    }
+  }
   const prev = state.values[type] || 0
   state.values[type] = Math.round(Math.max(prev, target) * 1000) / 1000
   return state

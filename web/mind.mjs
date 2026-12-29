@@ -178,19 +178,21 @@ export class Mind {
     return null
   }
 
-  // 思考循环预筛：严格控制频率和打扰边界（每小时最多 12 次，追问支持 10 秒快速触发）。
+  // 思考循环预筛：防止负反馈雪崩锁死，支持 12 秒追问与视觉事件即时响应。
   shouldThink(event, { busy = false, enabled = true, quiet = false, feedbackScore = 0, now = Date.now() } = {}) {
     if (!enabled || busy || quiet) return false
     const recent = this.thinkHistory.filter(t => now - t < 3600000)
     this.thinkHistory = recent
     if (recent.length >= 12) return false
-    const isNudge = event?.type === 'unanswered_nudge'
-    const baseCooldown = isNudge ? 10000 : 35000
-    const speakCooldown = baseCooldown - Math.min(feedbackScore, 0) * 120000
+    const isFast = event?.type === 'unanswered_nudge' || event?.type === 'scene_changed' || event?.type === 'new_object'
+    const baseCooldown = isFast ? 10000 : 35000
+    const penalty = isFast ? 0 : Math.min(20000, Math.max(0, -feedbackScore) * 10000)
+    const speakCooldown = baseCooldown + penalty
     if (now - this.lastSpeakAt < speakCooldown) return false
 
     const highPriority = event && (
       event.type === 'unanswered_nudge' ||
+      event.type === 'page_opened' ||
       event.type === 'user_silent' ||
       event.type === 'followup_due' ||
       event.type === 'prolonged_frown' ||

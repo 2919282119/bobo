@@ -8,7 +8,11 @@ export const BASE_PARAMS = {
   pupilY: 0,
   pupilSize: 1,
   browY: 0,
+  browYL: 0,
+  browYR: 0,
   browAngle: 0,
+  browAngleL: 0,
+  browAngleR: 0,
   mouthCurve: 0.45,
   mouthWidth: 1,
   mouthOpen: 0,
@@ -24,16 +28,16 @@ export const BASE_PARAMS = {
 }
 
 export const EMOTION_PRESETS = {
-  joy:      { eyeOpenL: 0.94, eyeOpenR: 0.94, eyeSmile: 0.92, pupilSize: 1.12, browY: -18, browAngle: -6,  mouthCurve: 1.15, mouthWidth: 1.16, blush: 0.55, sparkle: 0.95 },
-  shy:      { eyeOpenL: 0.78, eyeOpenR: 0.78, eyeSmile: 0.35, pupilX: -0.35, pupilY: 0.45, pupilSize: 1.08, browY: 8, browAngle: 12, mouthCurve: 0.55, mouthWidth: 0.74, blush: 1.0, headTilt: -9 },
-  surprise: { eyeOpenL: 1.24, eyeOpenR: 1.24, eyeSmile: 0,    pupilSize: 0.62, browY: -34, browAngle: 0,   mouthCurve: 0.0,  mouthWidth: 0.58, mouthOpen: 0.65, sweat: 0.45, headY: -14 },
-  sad:      { eyeOpenL: 0.62, eyeOpenR: 0.62, eyeSmile: 0,    pupilY: 0.42,  pupilSize: 0.92, browY: 22, browAngle: 24,  mouthCurve: -0.85, mouthWidth: 0.78, blush: 0.04, tear: 0.9, headY: 14 },
-  worry:    { eyeOpenL: 0.84, eyeOpenR: 0.84, eyeSmile: 0,    pupilY: 0.18,  browY: 14,   browAngle: 22,  mouthCurve: -0.55, mouthWidth: 0.82, sweat: 0.7, headTilt: 7 },
-  pout:     { eyeOpenL: 0.76, eyeOpenR: 0.76, eyeSmile: 0,    pupilX: 0.48,  pupilY: -0.15, browY: 20, browAngle: -20, mouthCurve: -0.65, mouthWidth: 0.46, blush: 0.68, headTilt: 11 },
-  angry:    { eyeOpenL: 0.70, eyeOpenR: 0.70, eyeSmile: 0,    pupilSize: 0.76, browY: 32,  browAngle: -28, mouthCurve: -0.95, mouthWidth: 0.86, blush: 0.35, anger: 0.95, headY: -4 },
-  curious:  { eyeOpenL: 1.18, eyeOpenR: 0.94, eyeSmile: 0.05, pupilSize: 1.14, browY: -24, browAngle: -6,  mouthCurve: 0.35, mouthWidth: 0.82, sparkle: 0.8, headTilt: 14 },
-  sleepy:   { eyeOpenL: 0.30, eyeOpenR: 0.30, eyeSmile: 0,    pupilY: 0.35,  pupilSize: 0.92, browY: 28,  browAngle: 10,  mouthCurve: 0.0,  mouthWidth: 0.7,  zzz: 0.9, headY: 14 },
-  calm:     { eyeOpenL: 0.74, eyeOpenR: 0.74, eyeSmile: 0.15, browY: 16,  browAngle: 3,   mouthCurve: 0.35, mouthWidth: 0.88, blush: 0.12 }
+  joy:      { eyeOpenL: 0.94, eyeOpenR: 0.94, eyeSmile: 0.88, pupilSize: 1.12, browY: -22, browAngle: -6,  mouthCurve: 1.15, mouthWidth: 1.12, blush: 0.58, sparkle: 0.95 },
+  shy:      { eyeOpenL: 0.68, eyeOpenR: 0.68, eyeSmile: 0.32, pupilX: -0.42, pupilY: 0.42, pupilSize: 1.08, browY: 8, browAngle: 14, mouthCurve: 0.52, mouthWidth: 0.74, blush: 1.0, headTilt: -10 },
+  surprise: { eyeOpenL: 1.24, eyeOpenR: 1.24, eyeSmile: 0,    pupilSize: 0.60, browY: -36, browAngle: 0,   mouthCurve: 0.0,  mouthWidth: 0.58, mouthOpen: 0.65, sweat: 0.45, headY: -16 },
+  sad:      { eyeOpenL: 0.54, eyeOpenR: 0.54, eyeSmile: 0,    pupilY: 0.45,  pupilSize: 0.92, browY: 22, browAngle: 28,  mouthCurve: -0.88, mouthWidth: 0.78, blush: 0.04, tear: 0.92, headY: 16 },
+  worry:    { eyeOpenL: 0.78, eyeOpenR: 0.78, eyeSmile: 0,    pupilY: 0.22,  browY: 16,   browAngle: 26,  mouthCurve: -0.58, mouthWidth: 0.82, sweat: 0.75, headTilt: 8 },
+  pout:     { eyeOpenL: 0.68, eyeOpenR: 0.82, eyeSmile: 0,    pupilX: 0.52,  pupilY: -0.15, browY: 18, browYL: 6, browYR: -6, browAngle: -16, browAngleL: -6, browAngleR: 6, mouthCurve: -0.68, mouthWidth: 0.52, blush: 0.76, headTilt: 12 },
+  angry:    { eyeOpenL: 0.56, eyeOpenR: 0.56, eyeSmile: 0,    pupilSize: 0.72, browY: 36,  browAngle: -32, mouthCurve: -0.98, mouthWidth: 0.86, blush: 0.38, anger: 0.98, headY: -6 },
+  curious:  { eyeOpenL: 1.22, eyeOpenR: 0.86, eyeSmile: 0.05, pupilSize: 1.14, browY: -14, browYL: -20, browYR: 20, browAngle: -4, browAngleL: -6, browAngleR: 12, mouthCurve: 0.36, mouthWidth: 0.82, sparkle: 0.82, headTilt: 15 },
+  sleepy:   { eyeOpenL: 0.28, eyeOpenR: 0.28, eyeSmile: 0,    pupilY: 0.38,  pupilSize: 0.92, browY: 28,  browAngle: 10,  mouthCurve: 0.0,  mouthWidth: 0.7,  zzz: 0.92, headY: 14 },
+  calm:     { eyeOpenL: 0.76, eyeOpenR: 0.76, eyeSmile: 0.15, browY: 14,  browAngle: 3,   mouthCurve: 0.38, mouthWidth: 0.88, blush: 0.16 }
 }
 
 const KEYS = Object.keys(BASE_PARAMS)
@@ -165,6 +169,7 @@ export class FaceController {
     this.getEmotions = () => ({})
     this.reflex = null
     this.gesture = null
+    this.talkingEmotion = null
     this.sleepMode = 'awake'
     this.saccade = { x: 0, y: 0, until: 0 }
     this.blinkUntil = 0
@@ -209,6 +214,10 @@ export class FaceController {
   setMouth(level, width = null) {
     this.mouth = level
     this.mouthWidth = level > 0.05 && typeof width === 'number' ? width : null
+  }
+
+  setTalkingEmotion(emotion) {
+    this.talkingEmotion = emotion && EMOTION_PRESETS[emotion] ? emotion : null
   }
 
   triggerBlink(now = performance.now()) {
@@ -295,7 +304,8 @@ export class FaceController {
         const p = (now - this.gesture.start) / (this.gesture.end - this.gesture.start)
         const env = Math.sin(p * Math.PI)
         if (this.gesture.type === 'nod') micro.headY += env * 14
-        else if (this.gesture.type === 'tilt') micro.headTilt += env * 10
+        else if (this.gesture.type === 'tilt') micro.headTilt += env * 12
+        else if (this.gesture.type === 'shake') micro.headX += Math.sin(p * Math.PI * 3) * 16 * (1 - p * 0.4)
         else if (this.gesture.type === 'wink') micro.blinkR = 1 - env * 0.94
         else if (this.gesture.type === 'look_away') {
           micro.pupilX = (micro.pupilX || 0) + env * 0.55
@@ -341,8 +351,12 @@ export class FaceController {
     if (laughL) laughL.style.display = laughing ? 'block' : 'none'
     if (laughR) laughR.style.display = laughing ? 'block' : 'none'
 
-    if (browL) browL.setAttribute('transform', `translate(0 ${v.browY.toFixed(1)}) rotate(${(-v.browAngle).toFixed(1)} 0 -130)`)
-    if (browR) browR.setAttribute('transform', `translate(0 ${v.browY.toFixed(1)}) rotate(${v.browAngle.toFixed(1)} 0 -130)`)
+    const bYL = v.browY + v.browYL
+    const bYR = v.browY + v.browYR
+    const bAL = v.browAngle + v.browAngleL
+    const bAR = v.browAngle + v.browAngleR
+    if (browL) browL.setAttribute('transform', `translate(0 ${bYL.toFixed(1)}) rotate(${(-bAL).toFixed(1)} 0 -130)`)
+    if (browR) browR.setAttribute('transform', `translate(0 ${bYR.toFixed(1)}) rotate(${bAR.toFixed(1)} 0 -130)`)
 
     const gx = (v.pupilX * 38).toFixed(1)
     const gy = (v.pupilY * 22).toFixed(1)
@@ -381,6 +395,10 @@ export class FaceController {
     this.lastTime = now
     if (!document.hidden) {
       const emotions = { ...(this.getEmotions(Date.now()) || {}) }
+      // 多模态强同步：说话时确保当前语音情绪在面部清晰呈现
+      if (this.state === 'talk' && this.talkingEmotion) {
+        emotions[this.talkingEmotion] = Math.max(emotions[this.talkingEmotion] || 0, 0.82)
+      }
       if (this.sleepMode === 'nap') emotions.sleepy = Math.max(emotions.sleepy || 0, 0.95)
       else if (this.sleepMode === 'drowsy') emotions.sleepy = Math.max(emotions.sleepy || 0, 0.55)
       const target = composeFace({

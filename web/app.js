@@ -130,6 +130,7 @@ function update() {
 
 function voiceEnded(error) {
   faceUI.setMouth(0)
+  faceUI.setTalkingEmotion(null)
   if (voiceKind === 'reply') {
     faceUI.triggerBlink()
     agent.dispatch('activity')
@@ -155,10 +156,21 @@ function hush(captureInterrupt = false) {
   if (wasReplying && settings.sound) backchannel.play('huh', { volume: 0.65 })
 }
 
-function say({ text, face, speech }, kind = 'reply') {
+function say({ text, face, speech, emotion, gesture }, kind = 'reply') {
   backchannel.stop()
+  const activeEmo = emotion?.type || ({ angry: 'angry', pout: 'pout', curious: 'curious', joy: 'joy', gentle: 'calm', calm: 'calm' }[speech?.emotion || face]) || null
+  if (activeEmo && kind !== 'preview') {
+    agent.dispatch('emotion', { type: activeEmo, intensity: emotion?.intensity ?? 0.75 })
+    faceUI.setTalkingEmotion(activeEmo)
+    // 若未指定动作，自动配对自然微动作让声画一致
+    if (!gesture || gesture === 'none') {
+      const autoGesture = { angry: 'shake', curious: 'tilt', pout: 'look_away', joy: 'nod', shy: 'tilt' }[activeEmo]
+      if (autoGesture) faceUI.triggerGesture(autoGesture, 680)
+    }
+  }
   if (kind !== 'preview') bubble(text, face)
   if (kind !== 'preview' && (!settings.sound || (kind === 'prompt' && !settings.promptSound))) {
+    faceUI.setTalkingEmotion(null)
     mind.markWaitingReply(Date.now())
     return update()
   }
@@ -204,6 +216,12 @@ async function context(query, signal, proactive = false) {
     visual, persona: settings.persona, mood: currentMood(agent.mood), feedback: agent.feedback,
     relationship: agent.relationship,
     time_info: currentTimeInfo(),
+    internal_state: {
+      emotions: agent.currentEmotions(),
+      drives: mind.drives,
+      recent_thoughts: mind.thoughts.slice(-3).map(t => t.text),
+      world: world.toContext()
+    },
     recent_openings: recentOpenings(),
     history: journal.messages.slice(-8).map(({ user, reply }) => ({ user, reply })),
     notes: journal.notes, episodes: recall(journal.messages, query)
@@ -739,7 +757,6 @@ async function runThink(event) {
   })) return
   const request = behavior.beginPrompt()
   const signal = behavior.promptSignal
-  mind.markThoughtRequested(now)
   if (event?.type === 'unanswered_nudge') mind.markNudged(now)
   try {
     const dueItems = mind.dueFollowUps(now)
@@ -767,6 +784,7 @@ async function runThink(event) {
       for (const f of dueItems) mind.markFollowUpAsked(f.id)
     }
     const sayProactive = (action, kind) => {
+      mind.markThoughtRequested(Date.now())
       journal.messages.push({ user: '（主动开口）', reply: action.text, time: Date.now(), local: false })
       if (journal.messages.length > 100) journal.messages.shift()
       if ($('panel').open && !$('journal').hidden) showJournal()
@@ -784,9 +802,15 @@ async function runThink(event) {
 
 setInterval(() => {
   if ($('panel').open && $('moods').open) showMood()
+  // 开启智能思考时统一由 Mind 自主决策，避免旧版静态 checkIn 与之冲突
+  if (settings.smartPrompt) return
   const action = agent.dispatch('idle', { enabled: settings.proactive, busy: busy() || !!behavior.gestureTimer })
   if (action) checkIn(action)
 }, 2000)
+
+const pageLoadedAt = Date.now()
+let initialGreeted = false
+let lastDriveCheckAt = 0
 
 setInterval(() => {
   const now = Date.now()
@@ -804,9 +828,16 @@ setInterval(() => {
     const silentSec = Math.round((now - (mind.lastInteractionAt ?? now)) / 1000)
     if (due.length) runThink({ type: 'followup_due', topics: due.map(f => f.topic) })
     else if (nudge && !document.hidden) runThink(nudge)
+    else if (!initialGreeted && now - pageLoadedAt >= 12000 && mind.lastInteractionAt <= pageLoadedAt && !document.hidden) {
+      initialGreeted = true
+      runThink({ type: 'page_opened' })
+    }
     else if (visitEvent && now - mind.visits.at(-1)?.time < 45000) runThink(visitEvent)
-    else if (silentSec >= 40 && !document.hidden) runThink({ type: 'user_silent', silent_seconds: silentSec })
-    else runThink({ type: 'drive_threshold' })
+    else if (silentSec >= 35 && !document.hidden) runThink({ type: 'user_silent', silent_seconds: silentSec })
+    else if (now - lastDriveCheckAt >= 45000) {
+      lastDriveCheckAt = now
+      runThink({ type: 'drive_threshold' })
+    }
   }
 }, 5000)
 
