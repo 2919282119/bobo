@@ -14,7 +14,7 @@ if [ ! -x "$VLLM_BIN" ] || [ ! -f "$MODEL_DIR/config.json" ]; then
   exit 1
 fi
 
-if tmux has-session -t "$SESSION" 2>/dev/null; then
+if tmux has-session -t "=$SESSION" 2>/dev/null; then
   echo "vLLM 服务已在 tmux 会话 '$SESSION' 中运行"
   exit 0
 fi

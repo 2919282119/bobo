@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SESSION="bobo"
+SESSION="=bobo"
 if tmux has-session -t "$SESSION" 2>/dev/null; then
   tmux kill-session -t "$SESSION"
-  echo "已停止 tmux 会话 '$SESSION'。"
+  echo "已停止 tmux 会话 'bobo'。"
 fi
 
 # 清理可能残留的子进程（精确匹配，避免误杀 vLLM 的 api_server.py）

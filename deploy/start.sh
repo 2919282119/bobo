@@ -13,7 +13,7 @@ if [ ! -x "$PYTHON" ]; then
   exit 1
 fi
 
-if tmux has-session -t "$SESSION" 2>/dev/null; then
+if tmux has-session -t "=$SESSION" 2>/dev/null; then
   echo "Bobo 服务已在 tmux 会话 '$SESSION' 中运行（查看日志：tmux attach -t $SESSION）"
   exit 0
 fi
