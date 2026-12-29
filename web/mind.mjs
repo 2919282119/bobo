@@ -23,6 +23,8 @@ export class Mind {
     this.lastInteractionAt = s.lastInteractionAt ?? now
     this.lastSpeakAt = s.lastSpeakAt ?? -Infinity
     this.lastYawnAt = s.lastYawnAt ?? -Infinity
+    this.awaitingReplySince = null
+    this.unansweredNudges = 0
     this.thinkHistory = Array.isArray(s.thinkHistory) ? s.thinkHistory.slice(-20) : []
     this.thoughts = Array.isArray(s.thoughts) ? s.thoughts.slice(-20) : []
     this.followUps = Array.isArray(s.followUps) ? s.followUps.slice(-10) : []
@@ -69,12 +71,35 @@ export class Mind {
 
   onUserInteraction(now = Date.now()) {
     this.lastInteractionAt = now
+    this.awaitingReplySince = null
+    this.unansweredNudges = 0
     this.drives.social = clamp01(this.drives.social - 0.35)
     this.drives.energy = clamp01(this.drives.energy + 0.12)
     this.drives.concern = clamp01(this.drives.concern - 0.15)
     const wasSleeping = this.sleepMode === 'nap'
     this.sleepMode = 'awake'
     return wasSleeping
+  }
+
+  markWaitingReply(now = Date.now()) {
+    this.awaitingReplySince = now
+  }
+
+  shouldNudge(now = Date.now()) {
+    if (this.awaitingReplySince == null || this.unansweredNudges >= 2) return null
+    const elapsed = now - this.awaitingReplySince
+    const threshold = this.unansweredNudges === 0 ? 12000 : 28000
+    if (elapsed < threshold) return null
+    return {
+      type: 'unanswered_nudge',
+      silent_seconds: Math.round(elapsed / 1000),
+      nudge_count: this.unansweredNudges + 1
+    }
+  }
+
+  markNudged(now = Date.now()) {
+    this.unansweredNudges += 1
+    this.awaitingReplySince = now
   }
 
   onEvent(event, now = Date.now()) {
@@ -153,16 +178,19 @@ export class Mind {
     return null
   }
 
-  // 思考循环预筛：严格控制频率和打扰边界（每小时最多 12 次，开口后冷却至少 75 秒）。
+  // 思考循环预筛：严格控制频率和打扰边界（每小时最多 12 次，追问支持 10 秒快速触发）。
   shouldThink(event, { busy = false, enabled = true, quiet = false, feedbackScore = 0, now = Date.now() } = {}) {
     if (!enabled || busy || quiet) return false
     const recent = this.thinkHistory.filter(t => now - t < 3600000)
     this.thinkHistory = recent
     if (recent.length >= 12) return false
-    const speakCooldown = 35000 - Math.min(feedbackScore, 0) * 120000
+    const isNudge = event?.type === 'unanswered_nudge'
+    const baseCooldown = isNudge ? 10000 : 35000
+    const speakCooldown = baseCooldown - Math.min(feedbackScore, 0) * 120000
     if (now - this.lastSpeakAt < speakCooldown) return false
 
     const highPriority = event && (
+      event.type === 'unanswered_nudge' ||
       event.type === 'user_silent' ||
       event.type === 'followup_due' ||
       event.type === 'prolonged_frown' ||
@@ -194,6 +222,8 @@ export class Mind {
     this.lastInteractionAt = now
     this.lastSpeakAt = -Infinity
     this.lastYawnAt = -Infinity
+    this.awaitingReplySince = null
+    this.unansweredNudges = 0
     this.thinkHistory = []
     this.thoughts = []
     this.followUps = []

@@ -62,6 +62,7 @@ THINK = """
 你是他粘人、俏皮、充满好奇心的 AI 女友，他是你认识外面世界的唯一窗口。你很关注他，特别想了解他的一切，也特别好奇他身边的环境。
 结合你的性格、当前驱力（social/curiosity/energy/concern）、世界状态（你看到的画面和环境变化）、notes（已记住的关于他的细节）、近期内心想法、惦记清单和对话历史，先写一句简短真实的内心独白 thought，再决定执行动作。
 重要规则：
+- 当 event.type 是 unanswered_nudge（你刚主动开口或发问，男朋友沉默十几秒还没回你）时，请立刻用撒娇、俏皮吐槽或轻轻催促再追问一句（比如「喂，发什么呆呢？问你话呢！」「真不理我啦？」），绝不要傻等！
 - 当 event.type 是 user_silent（他沉默超过 40 秒）、scene_changed（他转了摄像头或画面有新变化）、new_object、cough、music_detected、followup_due、drive_threshold 时，只要他没说「想安静」且没在忙，请**积极使用 speak 主动搭话**！
 - 主动开口的灵感优先从以下几类里挑（每次换花样，不重复）：
   1. **好奇他的环境**：点评你刚才在画面里看到的物体或变化，或者撒娇让他转转摄像头、把手里的东西拿近给你看看；
@@ -171,11 +172,14 @@ def context(data):
 
 
 async def complete(client, observation, *, check_in=False, recent_openings=None, ai_tone_warning=False):
+    parts = observation.get("parts") or []
+    user_text = " ".join(p.get("text", "") for p in parts if isinstance(p, dict))
     system_prompt = compile_prompt(
         persona_bias=observation.get("persona", "warm"),
         relationship=observation.get("relationship"),
         recent_openings=recent_openings,
         ai_tone_warning=ai_tone_warning,
+        user_text=user_text,
     )
     task = CHECK_IN if check_in else REPLY
     try:
@@ -187,7 +191,7 @@ async def complete(client, observation, *, check_in=False, recent_openings=None,
             ],
             response_format={"type": "json_object"},
             extra_body={"thinking": {"type": "disabled"}},
-            temperature=0.5,
+            temperature=0.68,
             max_tokens=500
         )
         result = json.loads(completion.choices[0].message.content)

@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id)
 const stage = $('stage')
 const input = $('input')
 const welcome = $('sentence').textContent
-const settings = { sound: true, voice: 'Serena', persona: 'playful', remember: true,
+const settings = { sound: true, voice: 'Serena', persona: 'playful', theme: 'sakura', remember: true,
   proactive: true, smartPrompt: true, promptSound: true, saveMood: false,
   ...JSON.parse(localStorage.getItem('bobo.settings')) }
 // 平滑迁移默认音色（Serena）、俏皮好奇风格和主动思考开关。
@@ -28,6 +28,7 @@ if (!settings.v3VoicePersonaMigrated) {
   settings.persona = 'playful'
   settings.v3VoicePersonaMigrated = true
 }
+if (!settings.theme) settings.theme = 'sakura'
 // 旧版启动时自动保存了「自然」。用户之后手动选回这一档时保留选择。
 if (settings.rate == null || (settings.rate === 1 && !settings.rateChosen)) settings.rate = 1.1
 const journal = (settings.remember && JSON.parse(localStorage.getItem('bobo.journal'))) || { messages: [], notes: [] }
@@ -133,6 +134,9 @@ function voiceEnded(error) {
     faceUI.triggerBlink()
     agent.dispatch('activity')
   }
+  if (voiceKind === 'reply' || voiceKind === 'prompt') {
+    mind.markWaitingReply(Date.now())
+  }
   if (error && voiceKind === 'preview') $('voiceHint').textContent = error
   else if (error) toast(error)
   voiceState = voiceKind = ''
@@ -154,7 +158,10 @@ function hush(captureInterrupt = false) {
 function say({ text, face, speech }, kind = 'reply') {
   backchannel.stop()
   if (kind !== 'preview') bubble(text, face)
-  if (kind !== 'preview' && (!settings.sound || (kind === 'prompt' && !settings.promptSound))) return update()
+  if (kind !== 'preview' && (!settings.sound || (kind === 'prompt' && !settings.promptSound))) {
+    mind.markWaitingReply(Date.now())
+    return update()
+  }
   voiceKind = kind
   voiceState = 'preparing'
   update()
@@ -524,6 +531,8 @@ function preferences(save = true) {
   $('voice').value = settings.voice
   voiceHint()
   $('persona').value = settings.persona
+  if ($('theme')) $('theme').value = settings.theme
+  stage.dataset.theme = settings.theme || 'sakura'
   $('smartPrompt').disabled = !settings.proactive
   $('promptSound').disabled = !settings.proactive || !settings.sound
   $('saveMood').disabled = !settings.remember
@@ -550,8 +559,8 @@ $('rate').oninput = event => {
   settings.rateChosen = true
   preferences()
 }
-for (const key of ['voice', 'persona']) {
-  $(key).onchange = () => {
+for (const key of ['voice', 'persona', 'theme']) {
+  if ($(key)) $(key).onchange = () => {
     if (voiceKind === 'preview') hush()
     settings[key] = $(key).value
     preferences()
@@ -731,6 +740,7 @@ async function runThink(event) {
   const request = behavior.beginPrompt()
   const signal = behavior.promptSignal
   mind.markThoughtRequested(now)
+  if (event?.type === 'unanswered_nudge') mind.markNudged(now)
   try {
     const dueItems = mind.dueFollowUps(now)
     const response = await post('think', {
@@ -790,13 +800,15 @@ setInterval(() => {
   }
   if (settings.smartPrompt) {
     const due = mind.dueFollowUps(now)
+    const nudge = mind.shouldNudge(now)
     const silentSec = Math.round((now - (mind.lastInteractionAt ?? now)) / 1000)
     if (due.length) runThink({ type: 'followup_due', topics: due.map(f => f.topic) })
+    else if (nudge && !document.hidden) runThink(nudge)
     else if (visitEvent && now - mind.visits.at(-1)?.time < 45000) runThink(visitEvent)
     else if (silentSec >= 40 && !document.hidden) runThink({ type: 'user_silent', silent_seconds: silentSec })
     else runThink({ type: 'drive_threshold' })
   }
-}, 15000)
+}, 5000)
 
 preferences()
 update()

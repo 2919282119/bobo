@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PROFILE = ROOT / "persona/bobo.json"
+DEFAULT_CORPUS = ROOT / "persona/dialogue_corpus.json"
 
 # 保留旧版三档心情偏向，作为人格档案之上的微调。
 PERSONAS = {
@@ -22,6 +23,44 @@ STAGE_ACTION_RE = re.compile(r"[*（(][^*（）()\n]{1,12}[*）)]")
 @lru_cache(maxsize=4)
 def load_persona(path: Path = DEFAULT_PROFILE) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=4)
+def load_corpus(path: Path = DEFAULT_CORPUS) -> list[dict]:
+    p = Path(path)
+    if not p.exists():
+        return []
+    data = json.loads(p.read_text(encoding="utf-8"))
+    return data if isinstance(data, list) else []
+
+
+def retrieve_dialogue_examples(query: str, limit: int = 4, corpus: list[dict] | None = None) -> list[dict]:
+    """按关键词与双字片段动态检索最贴近当前语境的情侣对话示例（零外部依赖）。"""
+    items = corpus if corpus is not None else load_corpus()
+    if not items:
+        return []
+    text = (query or "").strip().lower()
+    if not text:
+        return items[:limit]
+    bigrams = {text[i:i + 2] for i in range(len(text) - 1)} if len(text) >= 2 else set()
+    scored = []
+    for idx, item in enumerate(items):
+        score = 0.0
+        for tag in item.get("tags", []):
+            t = str(tag).lower()
+            if t and t in text:
+                score += 3.0 + len(t) * 0.4
+        u = str(item.get("user", "")).lower()
+        if bigrams:
+            hits = sum(1 for bg in bigrams if bg in u)
+            score += hits * 0.8
+        if score > 0:
+            scored.append((score, -idx, item))
+    if not scored:
+        return items[:limit]
+    scored.sort(reverse=True)
+    picked = [item for _, _, item in scored[:limit]]
+    return picked
 
 
 def relationship_stage(affection: float, profile: dict | None = None) -> str:
@@ -79,6 +118,7 @@ def compile_prompt(
     recent_openings: list[str] | None = None,
     ai_tone_warning: bool = False,
     profile: dict | None = None,
+    user_text: str = "",
 ) -> str:
     profile = profile or load_persona()
     identity = profile["identity"]
@@ -119,6 +159,14 @@ def compile_prompt(
         f"边界：{profile.get('boundaries', '')}",
         "口语示例：\n" + examples,
     ]
+
+    corpus_hits = retrieve_dialogue_examples(user_text, limit=4)
+    if corpus_hits:
+        ref_lines = "\n".join(
+            f"- 男朋友：{ex['user']} -> Bobo：{ex['bobo']}"
+            for ex in corpus_hits
+        )
+        lines.append("【情侣对话语感参考（学习自然接梗、傲娇反差与活人节奏，不要照抄原话）】：\n" + ref_lines)
 
     if recent_openings:
         clean = [s.strip()[:12] for s in recent_openings if isinstance(s, str) and s.strip()][-6:]

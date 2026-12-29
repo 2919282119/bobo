@@ -2,11 +2,50 @@
 :root {
   color-scheme: light;
   font: 16px/1.5 "Microsoft YaHei UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  --ink: #203f50;
-  --green: #097a64;
-  --shadow: 0 4px 16px #244f6910, 0 1px 3px #244f6909;
+  --ink: #4a2538;
+  --green: #e0528c;
+  --shadow: 0 6px 20px #e872a41f, 0 1px 4px #e872a412;
   color: var(--ink);
 }
+/* 粉白甜心主题（默认） */
+#stage[data-theme="sakura"] {
+  background: radial-gradient(circle at 50% 40%, #ffffff 0%, #fff2f7 56%, #ffdbe9 100%);
+  --iris-0: #9f2960; --iris-1: #e85a98; --iris-2: #ff99c4; --iris-3: #ffe8f3;
+  --lash-0: #5c2443; --lash-1: #c95c90; --lower-lash: #df7fa9;
+  --sclera: #ffffff; --iris-ring: #692347; --pupil-core: #4a1532; --iris-glow: #fff0f7;
+  --brow: #c96894; --mouth-stroke: #d65e8d; --mouth-cavity: #c74275; --mouth-tongue: #ff9bbd;
+  --face-glow: drop-shadow(0 6px 14px #f08cb840);
+  --bubble-bg: #fffffff0; --bubble-ink: #4a2538; --bubble-border: 1.5px solid #ffd0e2;
+  --btn-grad: linear-gradient(120deg, #ff7eb3, #eb5490);
+  --btn-shadow: inset 0 1px 1px #ffffff66, 0 5px 14px #eb549038;
+}
+/* 黑紫暗夜主题（备选） */
+#stage[data-theme="violet"] {
+  background: #100d20;
+  --iris-0: #342274; --iris-1: #7054d5; --iris-2: #cd83ff; --iris-3: #ffbcd9;
+  --lash-0: #fff4ff; --lash-1: #bc8cff; --lower-lash: #d59aff;
+  --sclera: #493568; --iris-ring: #281743; --pupil-core: #211538; --iris-glow: #ffdfeb;
+  --brow: #e9bfff; --mouth-stroke: #ffb7dc; --mouth-cavity: #632c58; --mouth-tongue: #ff90bc;
+  --face-glow: drop-shadow(0 0 9px #ab68ff55);
+  --bubble-bg: #231c37; --bubble-ink: #fbeeff; --bubble-border: 1px solid #ffffff1a;
+  --btn-grad: linear-gradient(120deg, #14ac8a, #078475);
+  --btn-shadow: inset 0 1px 1px #ffffff4d, 0 4px 10px #00857229;
+}
+.iris-s0 { stop-color: var(--iris-0) }
+.iris-s1 { stop-color: var(--iris-1) }
+.iris-s2 { stop-color: var(--iris-2) }
+.iris-s3 { stop-color: var(--iris-3) }
+.lash-s0 { stop-color: var(--lash-0) }
+.lash-s1 { stop-color: var(--lash-1) }
+.lower-lash { stroke: var(--lower-lash) }
+.sclera { fill: var(--sclera) }
+.iris-ring { stroke: var(--iris-ring) }
+.pupil-core { fill: var(--pupil-core) }
+.iris-glow { fill: var(--iris-glow) }
+.brow-fill { fill: var(--brow) }
+.mouth-wrap { stroke: var(--mouth-stroke) }
+.mouth-cavity { fill: var(--mouth-cavity) }
+.mouth-tongue { fill: var(--mouth-tongue) }
 body, h2, p { margin: 0 }
 button, input { font: inherit; color: inherit; border: none; background: none; padding: 0 }
 button {
@@ -22,7 +61,8 @@ button svg { width: 22px; height: 22px; stroke-width: 1.9; stroke-linecap: round
 button svg:not([fill]) { fill: none }
 button svg:not([stroke]) { stroke: currentColor }
 #stage {
-  position: relative; height: 100vh; height: 100dvh; overflow: hidden; background: #100d20;
+  position: relative; height: 100vh; height: 100dvh; overflow: hidden; background: #fff4f8;
+  transition: background .35s;
 }
 #stage:not(.open) :is(header, .controls, .bubble) { display: none }
 #stage:not(.open) #preview { opacity: 0; pointer-events: none }
@@ -54,8 +94,9 @@ nav { gap: 12px }
 .circle { width: 46px; padding: 0 }
 #stage .bubble {
   position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); bottom: 157px;
-  width: max-content; max-width: 92vw; gap: 8px; padding: 8px 16px; border-radius: 22px;
-  background: #231c37; color: #fbeeff; text-align: center;
+  width: max-content; max-width: 92vw; gap: 8px; padding: 9px 18px; border-radius: 24px;
+  background: var(--bubble-bg); color: var(--bubble-ink); border: var(--bubble-border);
+  box-shadow: var(--shadow); text-align: center;
 }
 #sentence {
   font-weight: 600; font-size: clamp(18px, 2.4dvh, 24px); line-height: 1.55;
@@ -69,7 +110,7 @@ nav { gap: 12px }
 }
 #robot .face { width: min(100vw, 170dvh); height: 100%; pointer-events: none; transition: transform .35s }
 .open .face { transform: translateY(-9%) scale(.72) }
-.eyes, .brow, .laugh, .smile, .mouth, .fx-sparkle, .fx-sweat { filter: drop-shadow(0 0 9px #ab68ff55) }
+.eyes, .brow, .laugh, .smile, .mouth, .fx-sparkle, .fx-sweat { filter: var(--face-glow) }
 .laugh, .mouth { display: none }
 #gazeStatus { display: block; color: white; text-align: center; font-size: 12px; padding: 3px }
 #preview #cameraStatus { bottom: 28px }
@@ -92,8 +133,8 @@ nav { gap: 12px }
 #input { border-left: 1px solid #dce4e3; border-radius: 0; padding: 0 0 0 20px; font-size: 17px; min-width: 0; flex: 1; outline: none }
 #input::placeholder { color: #75878c }
 .primary {
-  background: linear-gradient(120deg, #14ac8a, #078475); color: white; height: 52px; padding: 0 23px;
-  font-size: 16px; font-weight: 600; gap: 10px; box-shadow: inset 0 1px 1px #ffffff4d, 0 4px 10px #00857229;
+  background: var(--btn-grad); color: white; height: 52px; padding: 0 23px;
+  font-size: 16px; font-weight: 600; gap: 10px; box-shadow: var(--btn-shadow);
 }
 .primary:hover { filter: brightness(1.06) }
 #mic.active { background: #cb5b4c }

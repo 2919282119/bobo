@@ -352,15 +352,22 @@ export class FaceController {
 
     const openMouth = this.state === 'talk' || v.mouthOpen > 0.18
     if (smile) {
-      const cy = (v.mouthCurve * 46).toFixed(1)
-      const hw = (54 * v.mouthWidth).toFixed(1)
-      smile.setAttribute('d', `M${(-hw)} 0Q0 ${cy} ${hw} 0`)
+      const hw = 32 * v.mouthWidth
+      if (v.mouthCurve >= 0.35) {
+        // 可爱动漫猫猫嘴/微翘小甜笑
+        const dip = (v.mouthCurve * 22).toFixed(1)
+        const mid = (hw * 0.52).toFixed(1)
+        smile.setAttribute('d', `M${(-hw).toFixed(1)} -2 Q${(-mid)} ${dip} 0 1 Q${mid} ${dip} ${hw.toFixed(1)} -2`)
+      } else {
+        const cy = (v.mouthCurve * 28).toFixed(1)
+        smile.setAttribute('d', `M${(-hw).toFixed(1)} 0 Q0 ${cy} ${hw.toFixed(1)} 0`)
+      }
       smile.style.display = openMouth ? 'none' : 'block'
     }
     if (mouth) {
       mouth.style.display = openMouth ? 'block' : 'none'
-      const sy = Math.max(0.18, v.mouthOpen).toFixed(3)
-      mouth.setAttribute('transform', `scale(${v.mouthWidth.toFixed(2)} ${sy})`)
+      const sy = Math.max(0.22, v.mouthOpen).toFixed(3)
+      mouth.setAttribute('transform', `scale(${(v.mouthWidth * 0.92).toFixed(2)} ${sy})`)
     }
     if (sparkle) sparkle.setAttribute('opacity', v.sparkle.toFixed(2))
     if (sweat) sweat.setAttribute('opacity', v.sweat.toFixed(2))

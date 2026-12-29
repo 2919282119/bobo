@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#eff8f6">
+  <meta name="theme-color" content="#fff4f8">
   <title>Bobo · AI 女友</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
@@ -21,7 +21,7 @@
     <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></symbol>
     <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></symbol>
   </svg>
-  <main id="stage" data-state="idle" data-face="smile">
+  <main id="stage" data-state="idle" data-face="smile" data-theme="sakura">
     <header>
       <div class="identity">
         <span id="status" role="status">在线</span>
@@ -43,24 +43,24 @@
         <svg class="face" viewBox="0 0 1000 560" aria-hidden="true" fill="none" stroke="none">
           <defs>
             <linearGradient id="iris" x2="0" y2="1">
-              <stop stop-color="#342274"/><stop offset=".38" stop-color="#7054d5"/>
-              <stop offset=".72" stop-color="#cd83ff"/><stop offset="1" stop-color="#ffbcd9"/>
+              <stop class="iris-s0"/><stop class="iris-s1" offset=".38"/>
+              <stop class="iris-s2" offset=".72"/><stop class="iris-s3" offset="1"/>
             </linearGradient>
             <linearGradient id="lash" x2="0" y2="1">
-              <stop stop-color="#fff4ff"/><stop offset="1" stop-color="#bc8cff"/>
+              <stop class="lash-s0"/><stop class="lash-s1" offset="1"/>
             </linearGradient>
             <path id="opening" d="M-115 4 C-84-106 70-112 112 11 Q82 94 0 94 Q-85 94-115 4Z"/>
             <clipPath id="lid"><use href="#opening"/></clipPath>
             <g id="outline">
               <path fill="url(#lash)" d="M117 14C68-89-71-81-113 18Q-121 4-153-21Q-129-16-117-26L-134-49Q-115-36-97-43C-33-113 91-87 117 14Z"/>
-              <path d="M-69 76Q-15 110 51 86" stroke="#d59aff" stroke-width="5" stroke-linecap="round"/>
+              <path class="lower-lash" d="M-69 76Q-15 110 51 86" stroke-width="5" stroke-linecap="round"/>
             </g>
             <g id="jewel">
-              <ellipse rx="82" ry="105" fill="url(#iris)" stroke="#281743" stroke-width="6"/>
-              <ellipse cy="-7" rx="45" ry="69" fill="#211538"/>
-              <path d="M-57 48Q0 110 57 48Q11 137-57 48" fill="#ffdfeb"/>
+              <ellipse class="iris-ring" rx="82" ry="105" fill="url(#iris)" stroke-width="6"/>
+              <ellipse class="pupil-core" cy="-7" rx="45" ry="69"/>
+              <path class="iris-glow" d="M-57 48Q0 110 57 48Q11 137-57 48"/>
               <ellipse cx="-38" cy="-31" rx="24" ry="19" fill="white" transform="rotate(-24 -38 -31)"/>
-              <circle cx="-8" cy="-52" r="7" fill="#ffeafb"/>
+              <circle cx="-8" cy="-52" r="7" fill="#fff2fa"/>
               <circle cx="48" cy="43" r="9" fill="#fff5fb"/>
               <path d="M-43 27Q-41 45-29 46Q-42 49-43 65Q-46 49-57 46Q-45 44-43 27" fill="white"/>
             </g>
@@ -69,39 +69,40 @@
               <stop offset="100%" stop-color="#ff7eb8" stop-opacity="0"/>
             </radialGradient>
             <g id="browShape">
-              <path d="M-102-120Q-38-168 59-130Q-32-151-102-120" fill="#e9bfff"/>
+              <path class="brow-fill" d="M-102-120Q-38-168 59-130Q-32-151-102-120"/>
             </g>
           </defs>
           <g class="head">
-            <ellipse class="blush" cx="185" cy="365" rx="68" ry="30" fill="url(#blushGrad)" opacity="0.08"/>
-            <ellipse class="blush" cx="815" cy="365" rx="68" ry="30" fill="url(#blushGrad)" opacity="0.08"/>
+            <ellipse class="blush" cx="185" cy="365" rx="74" ry="34" fill="url(#blushGrad)" opacity="0.22"/>
+            <ellipse class="blush" cx="815" cy="365" rx="74" ry="34" fill="url(#blushGrad)" opacity="0.22"/>
             <g transform="translate(278 255)">
               <g class="brow brow-l"><use href="#browShape" transform="scale(1 1)"/></g>
               <g class="eyes eye-l">
                 <g clip-path="url(#lid)">
-                  <use href="#opening" fill="#493568"/>
+                  <use class="sclera" href="#opening"/>
                   <g class="look"><g class="pupil"><use href="#jewel"/></g></g>
                 </g>
                 <use href="#outline" transform="scale(1 1)"/>
               </g>
-              <path class="laugh laugh-l" d="M-103 22Q0-100 103 22" stroke="url(#lash)" stroke-width="21" stroke-linecap="round"/>
+              <path class="laugh laugh-l" d="M-103 22Q0-100 103 22" stroke="url(#lash)" stroke-width="19" stroke-linecap="round"/>
             </g>
             <g transform="translate(722 255)">
               <g class="brow brow-r"><use href="#browShape" transform="scale(-1 1)"/></g>
               <g class="eyes eye-r">
                 <g clip-path="url(#lid)">
-                  <use href="#opening" fill="#493568"/>
+                  <use class="sclera" href="#opening"/>
                   <g class="look"><g class="pupil"><use href="#jewel"/></g></g>
                 </g>
                 <use href="#outline" transform="scale(-1 1)"/>
               </g>
-              <path class="laugh laugh-r" d="M-103 22Q0-100 103 22" stroke="url(#lash)" stroke-width="21" stroke-linecap="round"/>
+              <path class="laugh laugh-r" d="M-103 22Q0-100 103 22" stroke="url(#lash)" stroke-width="19" stroke-linecap="round"/>
             </g>
-            <g transform="translate(500 413)" stroke="#ffb7dc" stroke-linecap="round" stroke-width="10">
-              <path class="smile" d="M-54 0Q0 46 54 0"/>
+            <g class="mouth-wrap" transform="translate(500 408)" stroke-linecap="round" stroke-linejoin="round" stroke-width="6.5">
+              <path class="smile" d="M-32 -2 Q-16 14 0 1 Q16 14 32 -2"/>
               <g class="mouth">
-                <path d="M-50 0Q0 14 50 0C42 80-42 80-50 0Z" fill="#632c58"/>
-                <path d="M-30 42Q0 18 30 42Q0 65-30 42" stroke="none" fill="#ff90bc"/>
+                <path class="mouth-cavity" d="M-30 -2 Q0 7 30 -2 C25 44 -25 44 -30 -2 Z"/>
+                <path d="M-18 1 Q0 7 18 1 Q0 10 -18 1 Z" stroke="none" fill="#ffffff" opacity="0.92"/>
+                <path class="mouth-tongue" d="M-19 22 Q0 10 19 22 Q0 38 -19 22 Z" stroke="none"/>
               </g>
             </g>
             <g class="fx-sparkle" opacity="0" fill="#ffe69c">
@@ -165,6 +166,12 @@
       <button id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button>
     </div>
     <section id="preferences">
+      <label>外观主题
+        <select id="theme">
+          <option value="sakura">粉白甜心</option>
+          <option value="violet">黑紫暗夜（备选）</option>
+        </select>
+      </label>
       <label>陪伴风格
         <select id="persona">
           <option value="warm">温暖细心</option>
