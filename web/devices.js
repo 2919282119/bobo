@@ -8,6 +8,10 @@ export async function post(path, data, signal) {
 
 let output, playback, currentSpeech = null, pauseTimer = null
 
+export function getAudioContext() {
+  return output
+}
+
 export function enableAudio() {
   output ??= new AudioContext()
   if (output.state === 'suspended') output.resume()
@@ -50,6 +54,7 @@ function followVolume(onLevel) {
   analyser.fftSize = 1024
   analyser.connect(output.destination)
   const samples = new Float32Array(analyser.fftSize)
+  const freqs = analyser.frequencyBinCount ? new Uint8Array(analyser.frequencyBinCount) : null
   const style = document.documentElement.style
   let frame, last = -Infinity
   function draw(time) {
@@ -60,8 +65,18 @@ function followVolume(onLevel) {
       for (const sample of samples) energy += sample * sample
       const rms = Math.sqrt(energy / samples.length)
       const level = Math.min(1, .12 + 8 * rms)
+      // 用频谱高低频比近似元音口型宽窄：低频偏多（哦/呜）变窄，中高频偏多（咿/诶）变宽。
+      let width = 1
+      if (freqs && analyser.getByteFrequencyData) {
+        analyser.getByteFrequencyData(freqs)
+        let low = 0, high = 0
+        for (let i = 2; i < Math.min(16, freqs.length); i++) low += freqs[i]
+        for (let i = 20; i < Math.min(85, freqs.length); i++) high += freqs[i]
+        const ratio = (high + 1) / (low + high + 2)
+        width = Math.max(0.58, Math.min(1.25, 0.58 + ratio * 0.95))
+      }
       style.setProperty('--mouth', level.toFixed(2))
-      onLevel?.(level)
+      onLevel?.(level, width)
     }
     frame = requestAnimationFrame(draw)
   }
@@ -72,7 +87,7 @@ function followVolume(onLevel) {
       cancelAnimationFrame(frame)
       analyser.disconnect()
       style.removeProperty('--mouth')
-      onLevel?.(0)
+      onLevel?.(0, 1)
     }
   }
 }

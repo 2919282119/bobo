@@ -43,3 +43,10 @@ test('临界阻尼弹簧平滑收敛到目标值且不发散', () => {
   assert.ok(Math.abs(bank.values.headTilt - 10) < 0.3)
   assert.ok(Math.abs(bank.values.eyeOpenL - 0.4) < 0.01)
 })
+
+test('说话态支持频谱口型宽窄参数（区分圆唇哦与扁唇咿）', () => {
+  const oShape = composeFace({ state: 'talk', mouth: 0.7, mouthWidth: 0.62 })
+  const iShape = composeFace({ state: 'talk', mouth: 0.5, mouthWidth: 1.2 })
+  assert.ok(oShape.mouthWidth < 0.7)
+  assert.ok(iShape.mouthWidth > 1.15)
+})

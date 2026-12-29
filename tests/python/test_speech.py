@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from app.speech import Segmenter, Speech, _resolve_model
+from app.speech import Segmenter, Speech, _resolve_model, endpoint_decision
 
 
 class SegmenterTest(unittest.TestCase):
@@ -33,6 +33,21 @@ class SegmenterTest(unittest.TestCase):
         audio = self.feed(self.voice, 938)[-1]
         self.assertEqual(audio.shape, (938 * 512,))
         self.assertEqual(self.feed(self.voice, 8), [None] * 7 + ["start"])
+
+    def test_semantic_endpoint_decision_and_dynamic_silence_limit(self):
+        state, limit = endpoint_decision("我今天其实本来想说但是")
+        self.assertEqual(state, "incomplete")
+        self.assertEqual(limit, 62)
+
+        state, limit = endpoint_decision("你觉得怎么样呢？")
+        self.assertEqual(state, "complete")
+        self.assertEqual(limit, 14)
+
+        self.feed(self.voice, 10)
+        self.segmenter.set_silence_limit(14)
+        self.assertEqual(self.feed(self.silence, 13), [None] * 13)
+        audio = self.segmenter.feed(self.silence)
+        self.assertIsNotNone(audio)
 
 
 class LocalSpeechTest(unittest.TestCase):

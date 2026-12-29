@@ -32,6 +32,40 @@ def _resolve_model(name):
     raise FileNotFoundError(f"找不到本地语音模型：{candidates[0]}")
 
 
+INCOMPLETE_ENDINGS = (
+    "但是", "不过", "因为", "所以", "然后", "而且", "并且", "或者", "还是", "如果", "虽然",
+    "既然", "比如", "就是", "那个", "这个", "其实", "反正", "本来", "刚才", "突然",
+    "我觉得", "我想", "我说", "我今天", "我想问", "你可以", "能不能",
+    "嗯", "呃", "额", "啊", "的", "了", "着", "在", "把", "被", "给", "和", "跟", "对", "向", "从",
+)
+COMPLETE_ENDINGS = (
+    "吗", "呢", "吧", "呀", "啦", "嘛", "哦", "呗", "哈", "哈哈", "嗯嗯", "好的", "好呀", "行",
+    "晚安", "拜拜", "再见", "你好", "谢谢", "早安", "午安",
+    "好不好", "对不对", "是不是", "行不行", "怎么样", "了没", "可以吗", "对吗", "是吗",
+)
+
+
+def endpoint_decision(text: str) -> tuple[str, int]:
+    """根据中文中间转写文本判断语义是否完整，返回 (状态, 建议静音帧数)。"""
+    raw = (text or "").strip()
+    if not raw:
+        return "neutral", 24
+    if raw.endswith(("…", "...", "，", ",", "、")):
+        return "incomplete", 62
+    if raw.endswith(("？", "?", "！", "!", "。")):
+        core = raw.rstrip("？?!！。")
+        if core and not any(core.endswith(w) for w in INCOMPLETE_ENDINGS):
+            return "complete", 14
+    clean = re.sub(r"[\s，。！？、,.!?~～…]+$", "", raw)
+    if not clean:
+        return "neutral", 24
+    if any(clean.endswith(w) for w in COMPLETE_ENDINGS):
+        return "complete", 14
+    if len(clean) <= 3 or any(clean.endswith(w) for w in INCOMPLETE_ENDINGS):
+        return "incomplete", 62
+    return "neutral", 24
+
+
 class Speech:
     """在本机并行处理同一段 16 kHz 单声道音频，不写入录音文件。"""
 
@@ -51,6 +85,15 @@ class Speech:
         self.asr = load("SenseVoiceSmall")
         self.ser = load("emotion2vec_plus_base")
         self.executor = ThreadPoolExecutor(max_workers=2)
+
+    def transcribe_only(self, audio):
+        """只跑 SenseVoiceSmall（不跑 emotion2vec），供流式中间转写与语义断句使用。"""
+        from funasr.utils.postprocess_utils import rich_transcription_postprocess
+
+        res = self.asr.generate(input=audio, cache={}, language="auto", use_itn=True)
+        text = rich_transcription_postprocess(res[0]["text"])
+        text = re.sub(r"<\|.*?\|>|[\U0001F000-\U0001FAFF\u2600-\u27BF]", "", text)
+        return text.strip()
 
     def recognize(self, audio):
         from funasr.utils.postprocess_utils import rich_transcription_postprocess
@@ -90,6 +133,28 @@ class Segmenter:
         self.frames = []
         self.speech_count = 0
         self.silence_count = 0
+        self.silence_limit = 38
+        self._last_partial_frames = 0
+        self._pause_probed = False
+
+    def set_silence_limit(self, frames: int):
+        self.silence_limit = max(12, min(75, int(frames)))
+
+    def snapshot(self):
+        if self.speech_count < 8 or not self.frames:
+            return None
+        return np.concatenate(self.frames)
+
+    def should_probe_partial(self):
+        if self.speech_count < 8:
+            return None
+        if self.silence_count == 10 and not self._pause_probed:
+            self._pause_probed = True
+            return "pause"
+        if self.silence_count == 0 and len(self.frames) - self._last_partial_frames >= 25:
+            self._last_partial_frames = len(self.frames)
+            return "chunk"
+        return None
 
     def _is_speech(self, frame):
         import torch
@@ -110,12 +175,14 @@ class Segmenter:
         if speech:
             self.speech_count += 1
             self.silence_count = 0
+            self.silence_limit = 38
+            self._pause_probed = False
             if self.speech_count == 8:  # 约 0.25 秒有效语音
                 return "start"
         else:
             self.silence_count += 1
 
-        if self.silence_count >= 38 or len(self.frames) >= 938:  # 静音 1.2 秒或总长 30 秒
+        if self.silence_count >= self.silence_limit or len(self.frames) >= 938:  # 语义断句或总长 30 秒
             audio = np.concatenate(self.frames) if self.speech_count >= 8 else None
             self.reset()
             return audio

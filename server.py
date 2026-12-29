@@ -13,7 +13,7 @@ from aiohttp import WSMsgType, web
 from app.companion import ROOT, VISUAL_PREFIX, create_client, proactive, reflect, respond, think
 from app.persona import public_profile
 from app.scene import SceneAnalyzer, extract_scene_events, summarize_scene
-from app.speech import Segmenter, Speech
+from app.speech import Segmenter, Speech, endpoint_decision
 from app.local_memory import LocalMemory
 from app.streaming import VoiceEngine, speech_request
 from app.vision import Gaze, Vision
@@ -222,13 +222,38 @@ async def listen(request):
             finally:
                 queue.task_done()
 
-    async def feed(frame):
+    partial_task = None
+
+    async def probe_partial(kind, audio):
+        try:
+            text = await asyncio.get_running_loop().run_in_executor(
+                app[SPEECH_POOL], speech.transcribe_only, audio
+            )
+            if not isinstance(text, str) or not text:
+                return
+            state, limit = endpoint_decision(text)
+            if kind == "pause" and hasattr(vad, "set_silence_limit"):
+                vad.set_silence_limit(limit)
+            await send({"type": "partial", "text": text, "state": state})
+        except Exception:
+            pass
+
+    async def feed(frame, *, allow_partial=True):
+        nonlocal partial_task
         event = await asyncio.to_thread(vad.feed, frame)
         if isinstance(event, str):
             await send({"type": "start"})
         elif event is not None:
+            if partial_task and not partial_task.done():
+                partial_task.cancel()
             await send({"type": "end"})
             queue.put_nowait(event)
+        elif allow_partial and hasattr(vad, "should_probe_partial") and hasattr(speech, "transcribe_only"):
+            probe = vad.should_probe_partial()
+            if probe in ("pause", "chunk") and (partial_task is None or partial_task.done()):
+                snap = vad.snapshot()
+                if isinstance(snap, np.ndarray) and snap.size:
+                    partial_task = asyncio.create_task(probe_partial(probe, snap))
 
     worker = asyncio.create_task(transcribe())
     try:
@@ -240,10 +265,12 @@ async def listen(request):
                 await feed(np.frombuffer(msg.data, dtype="<f4").copy())
             elif msg.type == WSMsgType.TEXT and msg.data == "finish":
                 for _ in range(38):
-                    await feed(np.zeros(512, dtype=np.float32))
+                    await feed(np.zeros(512, dtype=np.float32), allow_partial=False)
                 await queue.join()
                 break
     finally:
+        if partial_task and not partial_task.done():
+            partial_task.cancel()
         worker.cancel()
         await asyncio.gather(worker, return_exceptions=True)
     return ws

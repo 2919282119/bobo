@@ -5,9 +5,10 @@ import { FaceController } from './face.mjs'
 import { EventBus, EventDetector } from './events.mjs'
 import { Mind } from './mind.mjs'
 import { WorldState } from './world.mjs'
+import { BackchannelPlayer } from './backchannel.mjs'
 import { recall, remember } from './memory.mjs'
 import { camera, isVisualQuestion } from './camera.js'
-import { post, microphone, enableAudio, speak, silence, pauseSpeech, interruptProgress } from './devices.js'
+import { post, microphone, enableAudio, getAudioContext, speak, silence, pauseSpeech, interruptProgress } from './devices.js'
 
 const $ = id => document.getElementById(id)
 const stage = $('stage')
@@ -29,6 +30,7 @@ const events = new EventBus()
 const detector = new EventDetector(events)
 const mind = new Mind(settings.remember && journal.mind)
 const world = new WorldState()
+const backchannel = new BackchannelPlayer(getAudioContext)
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const faceUI = new FaceController(document.querySelector('#robot .face'), { reducedMotion: motion.matches })
 faceUI.getEmotions = now => agent.currentEmotions(now)
@@ -60,7 +62,7 @@ fetch('/api/persona').then(r => r.ok ? r.json() : null).then(p => {
 }).catch(() => {})
 let stopMic, cam, toastTimer, queuedClear
 let active = false, recording = false, offline = false
-let voiceState = '', voiceKind = ''
+let voiceState = '', voiceKind = '', partialTranscript = '', partialNods = 0
 let pendingInterrupted = null, lastAiToneFlagged = false
 const voiceParts = []
 
@@ -109,7 +111,7 @@ function update() {
   $('previewVoice').textContent = voiceKind !== 'preview' ? '试听' : speaking ? '停止试听' : '合成中 · 停止'
   $('shortcuts').hidden = !!stopMic || waiting
   $('transcript').hidden = !$('shortcuts').hidden
-  $('transcript').textContent = recording ? '正在听你说…' : voiceParts.length ? '正在转写…' :
+  $('transcript').textContent = recording ? (partialTranscript || '正在听你说…') : voiceParts.length ? '正在转写…' :
     waiting ? pending.map(p => p.text).join(' ') :
     active ? '语音已开启，说话就能打断我' : '正在连接本机语音模型…'
 }
@@ -127,12 +129,14 @@ function voiceEnded(error) {
 }
 
 function hush(captureInterrupt = false) {
-  if (captureInterrupt && voiceKind === 'reply' && voiceState) {
+  const wasReplying = captureInterrupt && voiceKind === 'reply' && !!voiceState
+  if (wasReplying) {
     const progress = interruptProgress()
     if (progress) pendingInterrupted = progress
   }
   silence()
   voiceEnded()
+  if (wasReplying && settings.sound) backchannel.play('huh', { volume: 0.65 })
 }
 
 function say({ text, face, speech }, kind = 'reply') {
@@ -148,7 +152,7 @@ function say({ text, face, speech }, kind = 'reply') {
     speaker: settings.voice,
     emotion: speech?.emotion || face,
     instruction: speech?.instruction || '',
-    onLevel: level => faceUI.setMouth(level)
+    onLevel: (level, width) => faceUI.setMouth(level, width)
   })
 }
 
@@ -177,14 +181,21 @@ async function context(query, signal, proactive = false) {
 async function ask(parts, signal) {
   bubble('让我想一想…')
   update()
-  const info = await context(parts.map(p => p.text).join('\n'), signal)
-  if (pendingInterrupted) {
-    info.interrupted = pendingInterrupted
-    pendingInterrupted = null
+  const filler = settings.sound ? setTimeout(() => {
+    if (!signal.aborted && turns.pending.length) backchannel.play('hmm', { volume: 0.55, cooldownMs: 12000 })
+  }, 650) : 0
+  try {
+    const info = await context(parts.map(p => p.text).join('\n'), signal)
+    if (pendingInterrupted) {
+      info.interrupted = pendingInterrupted
+      pendingInterrupted = null
+    }
+    lastAiToneFlagged = false
+    const response = await post('chat', { parts, ...info }, signal)
+    return response.json()
+  } finally {
+    clearTimeout(filler)
   }
-  lastAiToneFlagged = false
-  const response = await post('chat', { parts, ...info }, signal)
-  return response.json()
 }
 
 function saveJournal() {
@@ -315,6 +326,24 @@ $('hello').onclick = () => {
   say({ text: '我在呀，给你一个大大的拥抱！', face: 'joy' })
 }
 
+function reactWhileListening(text, state) {
+  if (!text) return
+  const now = Date.now()
+  if (/累|难过|委屈|哭|分手|压力|好烦|痛苦|崩溃/.test(text)) {
+    agent.dispatch('emotion', { type: 'worry', intensity: 0.45 }, now)
+  } else if (/开心|好消息|升职|通过|拿到|offer|哈哈|喜欢你/.test(text)) {
+    agent.dispatch('emotion', { type: 'joy', intensity: 0.45 }, now)
+  } else if (/吓|竟然|居然|突然|天哪|卧槽/.test(text)) {
+    agent.dispatch('emotion', { type: 'surprise', intensity: 0.4 }, now)
+  }
+  // 用户半句停顿未说完时，轻轻点头表示「我在听，你继续」（一句最多 2 次）
+  if (state === 'incomplete' && partialNods < 2) {
+    partialNods++
+    faceUI.triggerGesture('nod', 550)
+    if (partialNods === 1 && settings.sound) backchannel.play('yeah', { volume: 0.5, cooldownMs: 8000 })
+  }
+}
+
 function onSpeech(event) {
   if (event.type === 'ready') {
     active = true
@@ -323,10 +352,16 @@ function onSpeech(event) {
     wakeUp()
     deferPrompt('interrupt')
     recording = true
+    partialTranscript = ''
+    partialNods = 0
     voiceParts.push(turns.start())
     bubble('嗯，我在听。', 'gentle')
+  } else if (event.type === 'partial') {
+    partialTranscript = event.text || ''
+    reactWhileListening(partialTranscript, event.state)
   } else if (event.type === 'end') {
     recording = false
+    partialTranscript = ''
     bubble('听到了…')
   } else {
     const part = voiceParts.shift()
@@ -697,6 +732,9 @@ setInterval(() => {
   const localAct = mind.localIdleBehavior({ present: !document.hidden, busy: busy(), now })
   if (localAct) {
     behavior.executeActions([localAct], { faceUI, agent, mind, now })
+    if (localAct.tool === 'gesture' && localAct.type === 'yawn' && settings.sound) {
+      backchannel.play('yawn', { volume: 0.55, cooldownMs: 60000 })
+    }
   }
   if (settings.smartPrompt) {
     const due = mind.dueFollowUps(now)

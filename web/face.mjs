@@ -61,6 +61,7 @@ export function composeFace({
   tracking = false,
   gaze = null,
   mouth = 0,
+  mouthWidth = null,
   micro = {},
   reflex = null
 } = {}) {
@@ -82,6 +83,7 @@ export function composeFace({
     out.eyeOpenR = Math.max(out.eyeOpenR, 1.0)
   } else if (state === 'talk') {
     out.mouthOpen = Math.max(out.mouthOpen, Math.max(0, Math.min(1, mouth)))
+    if (typeof mouthWidth === 'number') out.mouthWidth = Math.max(0.55, Math.min(1.25, mouthWidth))
   }
   if (tracking) {
     // 视线追踪时保持眼睛睁开以便看到瞳孔移动
@@ -153,6 +155,7 @@ export class FaceController {
     this.tracking = false
     this.gaze = null
     this.mouth = 0
+    this.mouthWidth = null
     this.getEmotions = () => ({})
     this.reflex = null
     this.gesture = null
@@ -195,8 +198,9 @@ export class FaceController {
     this.tracking = tracking
   }
 
-  setMouth(level) {
+  setMouth(level, width = null) {
     this.mouth = level
+    this.mouthWidth = level > 0.05 && typeof width === 'number' ? width : null
   }
 
   triggerBlink(now = performance.now()) {
@@ -368,6 +372,7 @@ export class FaceController {
         tracking: this.tracking,
         gaze: this.gaze,
         mouth: this.mouth,
+        mouthWidth: this.mouthWidth,
         micro: this._micro(now, emotions),
         reflex: this._reflexState(now)
       })
