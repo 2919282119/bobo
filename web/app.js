@@ -15,8 +15,14 @@ const stage = $('stage')
 const input = $('input')
 const welcome = $('sentence').textContent
 const settings = { sound: true, voice: 'Vivian', persona: 'warm', remember: true,
-  proactive: true, smartPrompt: false, promptSound: false, saveMood: false,
+  proactive: true, smartPrompt: true, promptSound: true, saveMood: false,
   ...JSON.parse(localStorage.getItem('bobo.settings')) }
+// 升级到 P5 后，如果用户之前没手动关过智能主动思考，默认打开让主动交互生效。
+if (!settings.proactiveV2Migrated) {
+  settings.smartPrompt = true
+  settings.promptSound = true
+  settings.proactiveV2Migrated = true
+}
 // 旧版启动时自动保存了「自然」。用户之后手动选回这一档时保留选择。
 if (settings.rate == null || (settings.rate === 1 && !settings.rateChosen)) settings.rate = 1.1
 const journal = (settings.remember && JSON.parse(localStorage.getItem('bobo.journal'))) || { messages: [], notes: [] }
@@ -48,7 +54,7 @@ for (const type of ['loud_sound', 'pet', 'pet_shy', 'poke', 'approach']) {
     })
   })
 }
-for (const type of ['prolonged_frown', 'frequent_eye_rub', 'user_arrived', 'scene_changed', 'new_object']) {
+for (const type of ['prolonged_frown', 'frequent_eye_rub', 'user_arrived', 'scene_changed', 'new_object', 'cough', 'sneeze', 'music_detected']) {
   events.on(type, event => {
     mind.onEvent(event)
     if (settings.smartPrompt) runThink(event)
@@ -356,6 +362,19 @@ function onSpeech(event) {
     partialNods = 0
     voiceParts.push(turns.start())
     bubble('嗯，我在听。', 'gentle')
+  } else if (event.type === 'sound_event') {
+    const kind = event.event
+    const now = Date.now()
+    if (kind === 'cough' || kind === 'sneeze') {
+      agent.dispatch('emotion', { type: 'worry', intensity: 0.55 }, now)
+      events.emit(kind, { source: 'sensevoice' }, now)
+    } else if (kind === 'music') {
+      agent.dispatch('emotion', { type: 'joy', intensity: 0.45 }, now)
+      faceUI.triggerGesture('nod', 650)
+      events.emit('music_detected', { source: 'sensevoice' }, now)
+    } else if (kind === 'laughter') {
+      agent.dispatch('emotion', { type: 'joy', intensity: 0.5 }, now)
+    }
   } else if (event.type === 'partial') {
     partialTranscript = event.text || ''
     reactWhileListening(partialTranscript, event.state)
@@ -742,7 +761,7 @@ setInterval(() => {
     else if (visitEvent && now - mind.visits.at(-1)?.time < 45000) runThink(visitEvent)
     else runThink({ type: 'drive_threshold' })
   }
-}, 30000)
+}, 15000)
 
 preferences()
 update()

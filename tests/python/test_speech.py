@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from app.speech import Segmenter, Speech, _resolve_model, endpoint_decision
+from app.speech import Segmenter, Speech, _resolve_model, endpoint_decision, parse_sensevoice
 
 
 class SegmenterTest(unittest.TestCase):
@@ -48,6 +48,19 @@ class SegmenterTest(unittest.TestCase):
         self.assertEqual(self.feed(self.silence, 13), [None] * 13)
         audio = self.segmenter.feed(self.silence)
         self.assertIsNotNone(audio)
+
+    def test_parse_sensevoice_extracts_cough_and_bgm_and_filters_yeah_hallucination(self):
+        text, events = parse_sensevoice("<|en|><|NEUTRAL|><|Cough|><|woitn|>yeah", audio_seconds=0.7)
+        self.assertEqual(text, "")
+        self.assertEqual(events, ["cough"])
+
+        text, events = parse_sensevoice("<|en|><|NEUTRAL|><|BGM|><|woitn|>oh", audio_seconds=1.2)
+        self.assertEqual(text, "")
+        self.assertEqual(events, ["music"])
+
+        text, events = parse_sensevoice("<|zh|><|HAPPY|><|BGM|><|withitn|>这首歌真好听", audio_seconds=2.5)
+        self.assertEqual(text, "这首歌真好听")
+        self.assertEqual(events, ["music"])
 
 
 class LocalSpeechTest(unittest.TestCase):

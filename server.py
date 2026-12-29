@@ -218,6 +218,9 @@ async def listen(request):
                 text, scores = await asyncio.get_running_loop().run_in_executor(
                     app[SPEECH_POOL], speech.recognize, audio
                 )
+                sound_events = scores.pop("_events", []) if isinstance(scores, dict) else []
+                for ev in sound_events:
+                    await send({"type": "sound_event", "event": ev})
                 await send({"type": "text", "text": text, "scores": scores})
             except Exception:
                 logging.exception("转写失败")

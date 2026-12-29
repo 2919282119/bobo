@@ -66,6 +66,49 @@ def endpoint_decision(text: str) -> tuple[str, int]:
     return "neutral", 24
 
 
+EVENT_TAG_MAP = {
+    "BGM": "music",
+    "Cough": "cough",
+    "Sneeze": "sneeze",
+    "Laughter": "laughter",
+    "Cry": "cry",
+    "Applause": "applause",
+}
+NOISE_HALLUCINATIONS = {
+    "yeah", "yes", "yep", "oh", "uh", "um", "hm", "hmm", "ah", "ha", "ok", "okay",
+    "you", "bye", "thank you", "thanks", "hey", "hi", "no", "so", "well", "the",
+}
+
+
+def parse_sensevoice(raw_text: str, audio_seconds: float = 2.0) -> tuple[str, list[str]]:
+    """从 SenseVoiceSmall 原始输出中提取音频事件标签（咳嗽/音乐/笑声等），并过滤短噪音幻觉。"""
+    raw = raw_text or ""
+    tags = re.findall(r"<\|([^|>]+)\|>", raw)
+    events = []
+    for tag in tags:
+        mapped = EVENT_TAG_MAP.get(tag)
+        if mapped and mapped not in events:
+            events.append(mapped)
+
+    try:
+        from funasr.utils.postprocess_utils import rich_transcription_postprocess
+        cleaned = rich_transcription_postprocess(raw)
+    except Exception:
+        cleaned = raw
+    cleaned = re.sub(r"<\|.*?\|>|[\U0001F000-\U0001FAFF\u2600-\u27BF]", "", cleaned).strip()
+
+    # 短促咳嗽/清嗓/背景音乐常被误转写为极短英文拟声词（如 "yeah"、"oh"）
+    bare = re.sub(r"[\s，。！？、,.!?~～…]+", " ", cleaned).strip().lower()
+    has_cjk = bool(re.search(r"[\u4e00-\u9fff]", cleaned))
+    if not has_cjk and bare in NOISE_HALLUCINATIONS:
+        if audio_seconds < 1.8 or any(e in ("cough", "sneeze", "music", "applause") for e in events):
+            cleaned = ""
+    # 检测到咳嗽/打喷嚏且仅剩单字语气词，也视作纯咳嗽事件而非说话
+    if any(e in ("cough", "sneeze") for e in events) and len(re.sub(r"[\s，。！？,.!?]", "", cleaned)) <= 2:
+        cleaned = ""
+    return cleaned, events
+
+
 class Speech:
     """在本机并行处理同一段 16 kHz 单声道音频，不写入录音文件。"""
 
@@ -88,16 +131,12 @@ class Speech:
 
     def transcribe_only(self, audio):
         """只跑 SenseVoiceSmall（不跑 emotion2vec），供流式中间转写与语义断句使用。"""
-        from funasr.utils.postprocess_utils import rich_transcription_postprocess
-
         res = self.asr.generate(input=audio, cache={}, language="auto", use_itn=True)
-        text = rich_transcription_postprocess(res[0]["text"])
-        text = re.sub(r"<\|.*?\|>|[\U0001F000-\U0001FAFF\u2600-\u27BF]", "", text)
-        return text.strip()
+        secs = len(audio) / 16000.0 if hasattr(audio, "__len__") else 2.0
+        text, _events = parse_sensevoice(res[0]["text"], audio_seconds=secs)
+        return text
 
     def recognize(self, audio):
-        from funasr.utils.postprocess_utils import rich_transcription_postprocess
-
         asr = self.executor.submit(
             self.asr.generate, input=audio, cache={}, language="auto", use_itn=True
         )
@@ -105,14 +144,16 @@ class Speech:
             self.ser.generate, input=audio, granularity="utterance", extract_embedding=False
         )
         wait([asr, ser])
-        text = rich_transcription_postprocess(asr.result()[0]["text"])
-        text = re.sub(r"<\|.*?\|>|[\U0001F000-\U0001FAFF\u2600-\u27BF]", "", text)
+        secs = len(audio) / 16000.0 if hasattr(audio, "__len__") else 2.0
+        text, events = parse_sensevoice(asr.result()[0]["text"], audio_seconds=secs)
         result = ser.result()[0]
         scores = {
             label: float(score)
             for label, score in zip(result["labels"], result["scores"])
         }
-        return text.strip(), scores
+        if events:
+            scores["_events"] = events
+        return text, scores
 
     def close(self):
         self.executor.shutdown()

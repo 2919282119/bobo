@@ -40,8 +40,8 @@ export class Mind {
     const ext = this.traits?.extraversion ?? 0.6
     const late = isLateNight(now)
 
-    // 社交欲：你在场但没互动时上升，离开较久时也会慢慢想念
-    const socialRate = present ? 0.015 * (0.6 + ext) : 0.004 * (0.6 + ext)
+    // 社交欲：你在场但没互动时较自然地上升，离开较久时也会慢慢想念
+    const socialRate = present ? 0.055 * (0.6 + ext) : 0.01 * (0.6 + ext)
     this.drives.social = clamp01(this.drives.social + minutes * socialRate)
 
     // 好奇心：缓慢回归中等水平
@@ -79,10 +79,10 @@ export class Mind {
 
   onEvent(event, now = Date.now()) {
     const open = this.traits?.openness ?? 0.75
-    if (event.type === 'prolonged_frown' || event.type === 'frequent_eye_rub') {
-      this.drives.concern = clamp01(this.drives.concern + 0.3)
-    } else if (event.type === 'scene_changed' || event.type === 'new_object') {
-      this.drives.curiosity = clamp01(this.drives.curiosity + 0.3 * (0.6 + open * 0.5))
+    if (event.type === 'prolonged_frown' || event.type === 'frequent_eye_rub' || event.type === 'cough' || event.type === 'sneeze') {
+      this.drives.concern = clamp01(this.drives.concern + 0.35)
+    } else if (event.type === 'scene_changed' || event.type === 'new_object' || event.type === 'music_detected') {
+      this.drives.curiosity = clamp01(this.drives.curiosity + 0.35 * (0.6 + open * 0.5))
     } else if (event.type === 'pet' || event.type === 'pet_shy') {
       this.drives.social = clamp01(this.drives.social - 0.25)
     }
@@ -153,23 +153,28 @@ export class Mind {
     return null
   }
 
-  // 思考循环预筛：严格控制频率和打扰边界（每小时最多 12 次，开口后冷却至少 3 分钟）。
+  // 思考循环预筛：严格控制频率和打扰边界（每小时最多 12 次，开口后冷却至少 75 秒）。
   shouldThink(event, { busy = false, enabled = true, quiet = false, feedbackScore = 0, now = Date.now() } = {}) {
     if (!enabled || busy || quiet) return false
     const recent = this.thinkHistory.filter(t => now - t < 3600000)
     this.thinkHistory = recent
     if (recent.length >= 12) return false
-    const speakCooldown = 180000 - Math.min(feedbackScore, 0) * 120000
+    const speakCooldown = 75000 - Math.min(feedbackScore, 0) * 120000
     if (now - this.lastSpeakAt < speakCooldown) return false
 
     const highPriority = event && (
       event.type === 'followup_due' ||
       event.type === 'prolonged_frown' ||
       event.type === 'frequent_eye_rub' ||
+      event.type === 'cough' ||
+      event.type === 'sneeze' ||
+      event.type === 'music_detected' ||
+      event.type === 'scene_changed' ||
+      event.type === 'new_object' ||
       event.type === 'long_absence' ||
       event.type === 'user_arrived'
     )
-    const driveTriggered = this.drives.social >= 0.78 || this.drives.concern >= 0.68 || this.drives.curiosity >= 0.75
+    const driveTriggered = this.drives.social >= 0.58 || this.drives.concern >= 0.55 || this.drives.curiosity >= 0.65
     return Boolean(highPriority || driveTriggered)
   }
 

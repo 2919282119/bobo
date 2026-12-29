@@ -99,7 +99,7 @@ def compile_prompt(
     banned = "、".join(f"「{p}」" for p in speech.get("banned_phrases", []))
     examples = "\n".join(
         f"- 对方：{ex['user']} -> Bobo：{ex['bobo']}"
-        for ex in profile.get("examples", [])[:6]
+        for ex in profile.get("examples", [])[:8]
     )
 
     lines = [
