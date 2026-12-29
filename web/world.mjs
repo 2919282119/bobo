@@ -42,7 +42,7 @@ export class WorldState {
     const u = this.scene.user || {}
     if (u.attention === 'phone') return true
     const text = `${u.activity || ''} ${u.posture || ''}`
-    return /看手机|打电话|和别人说话|专心|敲代码|打字|开会/.test(text)
+    return /看手机|打电话|和别人说话|开会/.test(text)
   }
 
   toContext() {

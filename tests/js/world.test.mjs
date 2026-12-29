@@ -15,14 +15,14 @@ test('帧差检测与关键帧限流：变化时 5 秒节流，无变化 60 秒�
   assert.equal(shouldSendKeyframe({ changed: false, lastSentAt: 0, now: 61000 }), true)
 })
 
-test('WorldState 正确识别用户在忙（看手机/打字）并导出精简上下文', () => {
+test('WorldState 正确识别用户在忙（看手机/开会）且不把看屏幕误判为忙', () => {
   const ws = new WorldState()
   assert.equal(ws.userBusy, false)
-  ws.update({ present: true, people: 1, user: { activity: '在电脑前专心敲代码', attention: 'screen' } }, '摘要')
+  ws.update({ present: true, people: 1, user: { activity: '在电脑前开会', attention: 'screen' } }, '摘要')
   assert.equal(ws.userBusy, true)
   ws.update({ present: true, people: 1, user: { activity: '放松聊天', attention: 'phone' } }, '摘要')
   assert.equal(ws.userBusy, true)
-  ws.update({ present: true, people: 1, user: { activity: '在和屏幕聊天', attention: 'screen' } }, '摘要')
+  ws.update({ present: true, people: 1, user: { activity: '专心看屏幕', attention: 'screen' } }, '摘要')
   assert.equal(ws.userBusy, false)
   assert.equal(ws.toContext().user_busy, false)
   ws.clear()

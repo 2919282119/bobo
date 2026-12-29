@@ -159,10 +159,11 @@ export class Mind {
     const recent = this.thinkHistory.filter(t => now - t < 3600000)
     this.thinkHistory = recent
     if (recent.length >= 12) return false
-    const speakCooldown = 75000 - Math.min(feedbackScore, 0) * 120000
+    const speakCooldown = 50000 - Math.min(feedbackScore, 0) * 120000
     if (now - this.lastSpeakAt < speakCooldown) return false
 
     const highPriority = event && (
+      event.type === 'user_silent' ||
       event.type === 'followup_due' ||
       event.type === 'prolonged_frown' ||
       event.type === 'frequent_eye_rub' ||

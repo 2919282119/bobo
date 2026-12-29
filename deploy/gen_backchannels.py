@@ -20,7 +20,7 @@ CLIPS = [
 ]
 
 
-def synth_clip(name: str, text: str, emotion: str, instruction: str, speaker: str = "Vivian"):
+def synth_clip(name: str, text: str, emotion: str, instruction: str, speaker: str = "Serena"):
     req = urllib.request.Request(
         URL,
         method="POST",

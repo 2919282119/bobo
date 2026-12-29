@@ -2,8 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BASE_PARAMS, EMOTION_PRESETS, SpringBank, blendEmotions, composeFace } from '../../web/face.mjs'
 
-test('9 种离散情绪各自产生可辨认的特征参数，混合情绪平滑折中', () => {
-  assert.equal(Object.keys(EMOTION_PRESETS).length, 9)
+test('10 种离散情绪各自产生可辨认的特征参数，混合情绪平滑折中', () => {
+  assert.equal(Object.keys(EMOTION_PRESETS).length, 10)
+  const angry = blendEmotions({ angry: 0.8 })
+  assert.ok(angry.anger > 0.7 && angry.browAngle < -15 && angry.browY > 20)
   const shy = blendEmotions({ shy: 0.9 })
   const surprise = blendEmotions({ surprise: 0.9 })
   const sleepy = blendEmotions({ sleepy: 0.9 })

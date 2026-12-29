@@ -48,8 +48,8 @@ test('思考循环严格受每小时 12 次预算和 3 分钟开口冷却限制'
   assert.equal(mind.shouldThink(ev, { now: t0 }), true)
 
   mind.markSpoke(t0)
-  assert.equal(mind.shouldThink(ev, { now: t0 + 60000 }), false)
-  assert.equal(mind.shouldThink(ev, { now: t0 + 200000 }), true)
+  assert.equal(mind.shouldThink(ev, { now: t0 + 30000 }), false)
+  assert.equal(mind.shouldThink(ev, { now: t0 + 60000 }), true)
 
   // 12 次后达到每小时上限
   for (let i = 0; i < 12; i++) mind.markThoughtRequested(t0 + 200000 + i * 1000)

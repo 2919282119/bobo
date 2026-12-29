@@ -14,14 +14,19 @@ const $ = id => document.getElementById(id)
 const stage = $('stage')
 const input = $('input')
 const welcome = $('sentence').textContent
-const settings = { sound: true, voice: 'Vivian', persona: 'warm', remember: true,
+const settings = { sound: true, voice: 'Serena', persona: 'playful', remember: true,
   proactive: true, smartPrompt: true, promptSound: true, saveMood: false,
   ...JSON.parse(localStorage.getItem('bobo.settings')) }
-// 升级到 P5 后，如果用户之前没手动关过智能主动思考，默认打开让主动交互生效。
+// 平滑迁移默认音色（Serena）、俏皮好奇风格和主动思考开关。
 if (!settings.proactiveV2Migrated) {
   settings.smartPrompt = true
   settings.promptSound = true
   settings.proactiveV2Migrated = true
+}
+if (!settings.v3VoicePersonaMigrated) {
+  settings.voice = 'Serena'
+  settings.persona = 'playful'
+  settings.v3VoicePersonaMigrated = true
 }
 // 旧版启动时自动保存了「自然」。用户之后手动选回这一档时保留选择。
 if (settings.rate == null || (settings.rate === 1 && !settings.rateChosen)) settings.rate = 1.1
@@ -169,6 +174,19 @@ function recentOpenings() {
     .filter(Boolean)
 }
 
+function currentTimeInfo(now = Date.now()) {
+  const d = new Date(now)
+  const days = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
+  const h = d.getHours()
+  const period = h < 6 ? '凌晨' : h < 12 ? '上午' : h < 14 ? '中午' : h < 18 ? '下午' : '晚上'
+  const pad = n => String(n).padStart(2, '0')
+  return {
+    text: `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${days[d.getDay()]} ${period} ${pad(h)}:${pad(d.getMinutes())}`,
+    hour: h,
+    period
+  }
+}
+
 async function context(query, signal, proactive = false) {
   const question = proactive ? '' : query
   const visual = cam ? await cam.observe(signal, question) :
@@ -176,6 +194,7 @@ async function context(query, signal, proactive = false) {
   const data = {
     visual, persona: settings.persona, mood: currentMood(agent.mood), feedback: agent.feedback,
     relationship: agent.relationship,
+    time_info: currentTimeInfo(),
     recent_openings: recentOpenings(),
     history: journal.messages.slice(-8).map(({ user, reply }) => ({ user, reply })),
     notes: journal.notes, episodes: recall(journal.messages, query)
@@ -757,8 +776,10 @@ setInterval(() => {
   }
   if (settings.smartPrompt) {
     const due = mind.dueFollowUps(now)
+    const silentSec = Math.round((now - (mind.lastInteractionAt ?? now)) / 1000)
     if (due.length) runThink({ type: 'followup_due', topics: due.map(f => f.topic) })
     else if (visitEvent && now - mind.visits.at(-1)?.time < 45000) runThink(visitEvent)
+    else if (silentSec >= 40 && !document.hidden) runThink({ type: 'user_silent', silent_seconds: silentSec })
     else runThink({ type: 'drive_threshold' })
   }
 }, 15000)

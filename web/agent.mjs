@@ -7,6 +7,7 @@ export const EMOTION_HALF_LIFE_SEC = {
   shy: 45,
   curious: 60,
   pout: 90,
+  angry: 120,
   joy: 120,
   worry: 150,
   sad: 180,
@@ -140,8 +141,9 @@ export class Agent {
     let face = result.expression || 'smile'
     if (bobo.a < -.3 || this.feedback.last === 'negative') face = 'gentle'
     else if (bobo.v > .45 && face === 'smile') face = 'joy'
-    // 表情因情绪惯性被调整时，避免沿用相冲突的语音指令。
-    const aligned = face === result.expression || face === result.speech?.emotion ||
+    // 表情因情绪惯性被调整时，避免沿用相冲突的语音指令；但保留明确的 angry/pout/curious 语气。
+    const expressSpeech = ['angry', 'pout', 'curious'].includes(result.speech?.emotion)
+    const aligned = expressSpeech || face === result.expression || face === result.speech?.emotion ||
       (face === 'gentle' && result.speech?.emotion === 'calm')
     const speech = aligned ? result.speech : undefined
     const action = { text: result.response, face, speech }
