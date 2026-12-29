@@ -76,17 +76,23 @@ export class NaturalGaze {
 const VISION_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21'
 const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
 
-export async function createFaceTracker() {
+export async function createFaceTracker(timeoutMs = 4000) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return null
   try {
-    const mod = await import(/* @vite-ignore */ VISION_CDN + '/vision_bundle.mjs')
-    const fileset = await mod.FilesetResolver.forVisionTasks(VISION_CDN + '/wasm')
-    const landmarker = await mod.FaceLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: MODEL_URL, delegate: 'GPU' },
-      runningMode: 'VIDEO',
-      numFaces: 1,
-      outputFaceBlendshapes: true
-    })
+    const load = (async () => {
+      const mod = await import(/* @vite-ignore */ VISION_CDN + '/vision_bundle.mjs')
+      const fileset = await mod.FilesetResolver.forVisionTasks(VISION_CDN + '/wasm')
+      return mod.FaceLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: MODEL_URL, delegate: 'GPU' },
+        runningMode: 'VIDEO',
+        numFaces: 1,
+        outputFaceBlendshapes: true
+      })
+    })()
+    const landmarker = await Promise.race([
+      load,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), timeoutMs))
+    ])
     return {
       detect(video, now) {
         const res = landmarker.detectForVideo(video, now)

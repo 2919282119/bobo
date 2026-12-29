@@ -41,7 +41,10 @@ async def local_only(request, handler):
     origin = request.headers.get("Origin")
     if origin and origin != f"http://{request.host}":
         raise web.HTTPForbidden()
-    return await handler(request)
+    response = await handler(request)
+    if request.method == "GET" and not request.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-cache")
+    return response
 
 
 async def home(request):
