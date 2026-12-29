@@ -97,11 +97,11 @@ def parse_sensevoice(raw_text: str, audio_seconds: float = 2.0) -> tuple[str, li
         cleaned = raw
     cleaned = re.sub(r"<\|.*?\|>|[\U0001F000-\U0001FAFF\u2600-\u27BF]", "", cleaned).strip()
 
-    # 短促咳嗽/清嗓/背景音乐常被误转写为极短英文拟声词（如 "yeah"、"oh"）
+    # 短促咳嗽/清嗓/背景音乐常被误转写为极短英文拟声词（如 "yeah"、"oh"），含预录与尾部静音总段长可达 3 秒
     bare = re.sub(r"[\s，。！？、,.!?~～…]+", " ", cleaned).strip().lower()
     has_cjk = bool(re.search(r"[\u4e00-\u9fff]", cleaned))
     if not has_cjk and bare in NOISE_HALLUCINATIONS:
-        if audio_seconds < 1.8 or any(e in ("cough", "sneeze", "music", "applause") for e in events):
+        if audio_seconds < 3.5 or any(e in ("cough", "sneeze", "music", "applause") for e in events):
             cleaned = ""
     # 检测到咳嗽/打喷嚏且仅剩单字语气词，也视作纯咳嗽事件而非说话
     if any(e in ("cough", "sneeze") for e in events) and len(re.sub(r"[\s，。！？,.!?]", "", cleaned)) <= 2:

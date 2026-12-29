@@ -732,17 +732,23 @@ async function runThink(event) {
   const signal = behavior.promptSignal
   mind.markThoughtRequested(now)
   try {
-    const info = await context('', signal, true)
     const dueItems = mind.dueFollowUps(now)
     const response = await post('think', {
-      ...info,
+      visual: world.summary || '',
+      persona: settings.persona,
+      mood: currentMood(agent.mood),
+      feedback: agent.feedback,
+      relationship: agent.relationship,
+      recent_openings: recentOpenings(),
+      history: journal.messages.slice(-8).map(({ user, reply }) => ({ user, reply })),
+      notes: journal.notes,
       event,
       drives: mind.drives,
       world: world.toContext(),
       thoughts: mind.thoughts.slice(-5).map(t => t.text),
       follow_ups: dueItems.map(f => f.topic),
       impressions: mind.impressions,
-      time_info: { hour: new Date(now).getHours(), sleep_mode: mind.sleepMode }
+      time_info: { ...currentTimeInfo(now), sleep_mode: mind.sleepMode }
     }, signal)
     const result = await response.json()
     if (result.local || !behavior.acceptPrompt(request, busy(), settings.proactive)) return
@@ -750,8 +756,14 @@ async function runThink(event) {
     if (event?.type === 'followup_due') {
       for (const f of dueItems) mind.markFollowUpAsked(f.id)
     }
+    const sayProactive = (action, kind) => {
+      journal.messages.push({ user: '（主动开口）', reply: action.text, time: Date.now(), local: false })
+      if (journal.messages.length > 100) journal.messages.shift()
+      if ($('panel').open && !$('journal').hidden) showJournal()
+      say(action, kind)
+    }
     behavior.executeActions(result.actions, {
-      faceUI, agent, mind, say,
+      faceUI, agent, mind, say: sayProactive,
       observeClosely: () => { if (cam) cam.observe(new AbortController().signal, '看看眼前发生了什么').catch(() => {}) }
     })
     saveJournal()

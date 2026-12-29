@@ -12,6 +12,13 @@ PYTHON = ROOT / (".venv/Scripts/python.exe" if sys.platform == "win32" else ".ve
 WEIGHTS = ROOT / ".models/bobo-tts/model.safetensors"
 
 
+SPEAKER_ANCHOR = {
+    "Serena": "年轻可爱的少女女声，音色始终保持清甜稳定。",
+    "Vivian": "明亮清脆的年轻女声，音色始终保持稳定。",
+    "Ryan": "温和自然的年轻男声，音色始终保持稳定。",
+}
+
+
 def speech_request(data):
     text = data["text"]
     rate = float(data.get("rate", 1))
@@ -27,6 +34,9 @@ def speech_request(data):
     if rate != 1:
         style += ("语速" + ("明显" if abs(rate - 1) > .15 else "稍微")
                   + ("放慢。" if rate < 1 else "加快。"))
+    anchor = SPEAKER_ANCHOR.get(speaker, "")
+    if anchor and speaker == "Serena":
+        style = anchor + style
     return {"text": text.strip(), "speaker": speaker, "instruction": style}
 
 

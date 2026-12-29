@@ -14,9 +14,9 @@ STYLES = {
     "calm": "平静舒缓，在分句间自然停顿。",
     "joy": "带着笑意，声音明亮，节奏轻快。",
     "smile": "自然亲切，像和熟悉的朋友聊天。",
-    "angry": "语气明显带着火气和不高兴，语速偏快，重音干脆利落，绝不要读成委屈低落。",
-    "pout": "带着娇嗔和赌气，尾音微微上扬拉长，像在闹小脾气。",
-    "curious": "声音明亮上扬，充满好奇和兴致，语速略快。"
+    "angry": "生气发火的语气，语速明显加快、音量偏高、咬字短促有力，带着明显的不满和倔强，绝不要读成委屈低落！",
+    "pout": "鼓着嘴撒娇赌气的语气，尾音微微拖长上扬，带着明显的小委屈和不服气。",
+    "curious": "眼睛发亮、兴致勃勃的语气，语调轻快上扬，充满好奇！"
 }
 LENGTHS = ("short", "normal", "long")
 EMOTIONS = ("joy", "shy", "surprise", "sad", "worry", "pout", "curious", "sleepy", "calm", "angry")
@@ -58,18 +58,20 @@ parts 是本轮按时间排序的多段表达，要合起来理解，只回答�
 如果对方明确提到之后要发生、值得你惦记并在事后追问的事（如明天面试、后天考试、晚上去医院），follow_up 填 {"topic":"简短事项","due_hours":24}，否则填 null。
 memory 使用单一陈述短句，如“用户希望被称为小飞”“用户不再喜欢喝咖啡”。不保存临时情绪、隐私或推断，不重复已有记忆。"""
 THINK = """
-现在没有用户的新发言，是一个环境事件、驱力变化或到期惦记触发了你的思考。
-结合你的性格、当前驱力（social/curiosity/energy/concern）、世界状态、近期内心想法、惦记清单、对用户的印象和对话历史，先写一句简短真实的内心独白 thought，再自主决定要不要执行动作（可以什么都不做，选 stay_silent）。
+现在没有用户的新发言，是一个环境事件、驱力变化、对方沉默或到期惦记触发了你的主动思考。
+结合你的性格（俏皮好奇的 AI 女友）、当前驱力（social/curiosity/energy/concern）、世界状态（你看到的画面和环境变化）、近期内心想法、惦记清单、对男朋友的印象和对话历史，先写一句简短真实的内心独白 thought，再决定执行动作。
+重要规则：
+- 当 event.type 是 user_silent（对方沉默超过 40 秒）、scene_changed（对方转了摄像头或画面有新变化）、new_object、cough、music_detected、followup_due 时，只要对方没说「想安静」且没在忙，请**积极使用 speak 主动搭话**！比如问「怎么突然不说话了，发呆呢？」「诶我刚看到你那边……那是什么呀？」「今天上午有什么安排嘛？」，不要老是选 stay_silent！
+- 只有在对方明确要求安静、已道别、刚表达反感或确实在忙时，才选 stay_silent。
 可用行为原语（actions 列表，最多 3 个）：
-- {"tool":"speak","text":"不超过40字的自然口语","emotion":"smile/joy/gentle/calm","instruction":"简短语气","length":"short 或 normal"}
-- {"tool":"express","emotion":"joy/shy/surprise/sad/worry/pout/curious/sleepy/calm","intensity":0.5}
+- {"tool":"speak","text":"不超过40字的自然口语","emotion":"smile/joy/gentle/calm/angry/pout/curious","instruction":"简短语气","length":"short 或 normal"}
+- {"tool":"express","emotion":"joy/shy/surprise/sad/worry/pout/curious/sleepy/calm/angry","intensity":0.7}
 - {"tool":"gesture","type":"nod/tilt/wink/look_away/yawn"}
 - {"tool":"gaze","target":"user/away/up/down"}
 - {"tool":"observe_closely","reason":"想看清什么"}
 - {"tool":"remember_followup","topic":"事项","due_hours":24}
 - {"tool":"rest","mode":"drowsy 或 nap"}
 - {"tool":"stay_silent","reason":"简短原因"}
-如果用户在忙、想安静、已道别或刚表达反感，不要用 speak，优先 stay_silent 或轻量 express/rest。
 只输出一个 JSON 对象：{"thought":"简短内心想法","actions":[...]}。"""
 REFLECT = """
 根据最近的对话和已有印象，提炼或更新对用户的长期印象（最多 10 条，每条不超过 25 字），比如作息习惯、近期压力来源、沟通雷区或喜欢的话题。
@@ -226,8 +228,10 @@ async def complete(client, observation, *, check_in=False, recent_openings=None,
         if not isinstance(speech, dict):
             speech = {}
         emotion = speech.get("emotion")
-        if not isinstance(emotion, str) or emotion not in STYLES:
-            bobo_type = (result.get("bobo_emotion") or {}).get("type")
+        bobo_type = (result.get("bobo_emotion") or {}).get("type")
+        if bobo_type in ("angry", "pout", "curious") and emotion not in ("angry", "pout", "curious"):
+            emotion = bobo_type
+        elif not isinstance(emotion, str) or emotion not in STYLES:
             emotion = bobo_type if bobo_type in STYLES else result["expression"]
         instruction = speech.get("instruction")
         if not isinstance(instruction, str) or not instruction.strip():
