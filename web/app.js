@@ -145,12 +145,14 @@ function hush(captureInterrupt = false) {
     const progress = interruptProgress()
     if (progress) pendingInterrupted = progress
   }
+  backchannel.stop()
   silence()
   voiceEnded()
   if (wasReplying && settings.sound) backchannel.play('huh', { volume: 0.65 })
 }
 
 function say({ text, face, speech }, kind = 'reply') {
+  backchannel.stop()
   if (kind !== 'preview') bubble(text, face)
   if (kind !== 'preview' && (!settings.sound || (kind === 'prompt' && !settings.promptSound))) return update()
   voiceKind = kind

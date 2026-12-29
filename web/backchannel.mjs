@@ -8,6 +8,14 @@ export class BackchannelPlayer {
     this.baseUrl = baseUrl
     this.cache = new Map()
     this.lastPlayedAt = new Map()
+    this.activeSource = null
+  }
+
+  stop() {
+    if (this.activeSource) {
+      try { this.activeSource.stop() } catch {}
+      this.activeSource = null
+    }
   }
 
   async _load(name) {
@@ -21,6 +29,11 @@ export class BackchannelPlayer {
         return null
       }
       const buffer = await ctx.decodeAudioData(await resp.arrayBuffer())
+      // 防御：超过 2 秒的音频不作为短音播放，避免与正式回复重叠
+      if (buffer && buffer.duration > 2.0) {
+        this.cache.set(name, null)
+        return null
+      }
       this.cache.set(name, buffer)
       return buffer
     } catch {
@@ -37,12 +50,15 @@ export class BackchannelPlayer {
     if (!ctx || ctx.state !== 'running') return false
     const buffer = await this._load(name)
     if (!buffer) return false
+    this.stop()
     this.lastPlayedAt.set(name, now)
     const src = ctx.createBufferSource()
     src.buffer = buffer
     const gain = ctx.createGain()
     gain.gain.value = Math.max(0, Math.min(1, volume))
     src.connect(gain).connect(ctx.destination)
+    this.activeSource = src
+    src.onended = () => { if (this.activeSource === src) this.activeSource = null }
     src.start()
     return true
   }
